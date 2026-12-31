@@ -44,6 +44,13 @@ apps share that address. V3 itself isn't touched.
   that has no clip on the live field, and ends on the result. If ESPN has only
   a highlight reel, it uses that. It rebuilds as late clips arrive. Clips stream
   from ESPN; no video is copied.
+- **Highlights beyond ESPN.** Baseball clips, recaps and condensed games come from
+  MLB's own feed and play in the app. No ad-free video of the Premier League or
+  most NFL games is offered in the US, so those games link to the official
+  highlights on YouTube (the club's, NBC Sports', the NFL's). They are links, never
+  embedded players, so the no-ads rule still holds inside the app.
+- **iPhone Duo.** Closed, or open on its side, the tabs sit in the column under the
+  clock and the page takes the full height. Open and upright it shows two columns.
 - **Standings**: conference and division tables, Top 25 polls, playoff brackets.
 - **News**: your teams or any league, read inside the app.
 - **Teams**: record and next game for each team you follow, plus team pages,
@@ -85,6 +92,7 @@ node --test                   # Node 20 or newer
 | `js/store.js` | Preferences, kept in this browser only |
 | `js/draw.js` | Every field, court, rink and chart |
 | `js/views/live.js` | Turns a sport's data into its live field |
+| `js/highlights.js` | MLB's clips, and links to official highlights elsewhere |
 | `js/views/recap.js` | Puts the game recap together and plays it |
 | `js/tracks.js` | Formula 1 circuit outlines |
 | `js/views/` | One file per page |

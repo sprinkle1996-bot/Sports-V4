@@ -4,7 +4,8 @@ import { summary, toGame, small } from "../api.js";
 import { byKey } from "../leagues.js";
 import { prefs, isHidden, reveal } from "../store.js";
 import { cleanStory } from "../clean.js";
-import { logo as anyLogo, statusOf, ordered, washOf, tabs, ink as anyInk, loading, failed, face, startLabel } from "../parts.js";
+import { logo as anyLogo, statusOf, ordered, washOf, tabs, ink as anyInk, loading, failed, face, startLabel, offsite } from "../parts.js";
+import { extras, officialLinks } from "../highlights.js";
 import { winProb, shotChart } from "../draw.js";
 import { liveField } from "./live.js";
 import { recapOf, player } from "./recap.js";
@@ -246,7 +247,9 @@ function playList(m, mem) {
 /* ---- clips: ESPN's own files in a plain player, so there is nothing to insert an ad ---- */
 export function clipsOf(d) {
   const seen = new Set();
-  return (d.videos || []).map((v) => ({ id: String(v.id), title: v.headline || v.description || "Highlight", src: safeUrl(v.links?.source?.HD?.href || v.links?.source?.href || v.links?.source?.mezzanine?.href), poster: safeUrl(v.thumbnail), len: Number(v.duration) || 0, at: Date.parse(v.originalPublishDate) || 0,
+  // Some clips are licensed for other countries only. Those stay out.
+  const here = (v) => { const r = v.geoRestrictions, l = r?.countries || []; return !l.length || (r.type === "blacklist" ? !l.includes("US") : l.includes("US")); };
+  return (d.videos || []).filter(here).map((v) => ({ id: String(v.id), title: v.headline || v.description || "Highlight", src: safeUrl(v.links?.source?.HD?.href || v.links?.source?.href || v.links?.source?.mezzanine?.href), poster: safeUrl(v.thumbnail), len: Number(v.duration) || 0, at: Date.parse(v.originalPublishDate) || 0,
     kind: /highlight/i.test(v.tracking?.coverageType || "") || /(game|full|extended) highlights/i.test(v.headline || "") ? "reel" : /one ?play/i.test(v.tracking?.coverageType || "") ? "play" : "talk" }))
     .filter((v) => /\.mp4(\?|$)/i.test(v.src) && !seen.has(v.id) && seen.add(v.id));
 }
@@ -275,7 +278,7 @@ export function game([lgKey, id], ctx) {
   const view = {
     title: "Game", wp: null, look: "night", close() { stop(); show.stop(); },
     every: () => (m?.g.state === "in" ? 8000 : m?.g.state === "pre" && Date.parse(m.g.date) - Date.now() < 900000 ? 30000 : m?.g.state === "post" && Date.now() - Date.parse(m.g.date) < 8 * 3600e3 ? 60000 : 0), // clips keep arriving after the final whistle
-    async load() { try { m = model(await summary(lgKey, id), lgKey, id); err = null; const [a, b] = ordered(m.g); view.wash = washOf(m.g); view.title = `${a.abbr} ${m.g.neutral || a === m.g.home ? "v" : "at"} ${b.abbr}`; } catch (e) { err = e; } },
+    async load() { try { m = model(await summary(lgKey, id), lgKey, id); err = null; extras(m.g).then((x) => { if (x) { mem.extra = x; ctx.update(); } }).catch(() => {}); const [a, b] = ordered(m.g); view.wash = washOf(m.g); view.title = `${a.abbr} ${m.g.neutral || a === m.g.home ? "v" : "at"} ${b.abbr}`; } catch (e) { err = e; } },
     bar: () => (m ? barScore(m.g) : ""),
     scrub(v) { stop(); mem.at = v >= mem.frames - 1 ? null : v; ctx.update(); },
     act(name, v) {
@@ -287,12 +290,12 @@ export function game([lgKey, id], ctx) {
       if (!m) return err ? failed("This game") : loading(6);
       const { g, d } = m;
       if (isHidden(g)) return html`${hero(m)}<div class="stack">${preview(m)}</div>`;
-      const vids = clipsOf(d), film = g.state === "post" && !g.off ? show.load(() => recapOf(m, vids), `${vids.length}`) : null, box = boxScore(m, mem), pl = g.state === "pre" ? "" : playList(m, mem), stats = g.sport === "cricket" ? "" : teamStats(m);
-      const list = [["sum", g.state === "pre" ? "Preview" : g.state === "in" ? "Live" : "Game"], pl && ["plays", "Plays"], g.state !== "pre" && String(box) && ["box", g.sport === "soccer" ? "Lineups" : g.sport === "cricket" ? "Scorecard" : "Box score"], g.state !== "pre" && String(stats) && ["stats", "Stats"], (vids.length || film) && ["clips", "Clips"]].filter(Boolean);
+      const vids = mem.extra?.clips?.length ? mem.extra.clips : clipsOf(d), links = officialLinks(g, vids, mem.extra?.match), film = g.state === "post" && !g.off ? show.load(() => recapOf(m, vids), `${vids.length}`) : null, box = boxScore(m, mem), pl = g.state === "pre" ? "" : playList(m, mem), stats = g.sport === "cricket" ? "" : teamStats(m);
+      const list = [["sum", g.state === "pre" ? "Preview" : g.state === "in" ? "Live" : "Game"], pl && ["plays", "Plays"], g.state !== "pre" && String(box) && ["box", g.sport === "soccer" ? "Lineups" : g.sport === "cricket" ? "Scorecard" : "Box score"], g.state !== "pre" && String(stats) && ["stats", "Stats"], (vids.length || film || links.length) && ["clips", "Clips"]].filter(Boolean);
       const tab = list.some(([k]) => k === mem.tab) ? mem.tab : "sum";
       view.wp = wpPoints(m);
       let body;
-      if (tab === "plays") body = pl; else if (tab === "box") body = box; else if (tab === "stats") body = html`${shots(m, mem)}${stats}`; else if (tab === "clips") body = html`${film ? show.render() : ""}${clips(vids)}`;
+      if (tab === "plays") body = pl; else if (tab === "box") body = box; else if (tab === "stats") body = html`${shots(m, mem)}${stats}`; else if (tab === "clips") body = html`${film ? show.render() : ""}${offsite(links)}${clips(vids)}`;
       else if (g.state === "pre") body = html`${liveField(m, mem)}${preview(m)}${outlook(m)}${leaders(m)}${lastFive(m)}${stats}${injuries(m)}`;
       else body = html`${liveField(m, mem)}${view.wp.length > 8 ? html`<section class="panel" data-key="wpb"><h2>Win probability</h2>${winProb(view.wp, g.home, g.away, ink(g.home), ink(g.away), g.state === "post")}</section>` : ""}${scoring(m)}${leaders(m)}${recap(m)}${preview(m)}`;
       return html`${hero(m)}${list.length > 1 ? tabs(list, tab, "game-tab", "Game sections") : ""}<div class="stack" data-key="body-${tab}">${body}</div>${err ? html`<p class="stale">Couldn't refresh. Showing the last update.</p>` : ""}`;

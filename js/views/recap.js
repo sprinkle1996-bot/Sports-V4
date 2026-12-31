@@ -1,7 +1,7 @@
 // The game recap: a short film put together when a game goes final. It opens on
 // the matchup, runs the game's clips in the order they happened with the score
 // between them, draws any score nobody filmed, and closes on the result.
-// The clips play straight from ESPN; nothing is copied or saved.
+// The clips play straight from ESPN and MLB; nothing is copied or saved.
 import { html, dayLong } from "../util.js";
 import { logo as anyLogo, ordered, washOf, icon } from "../parts.js";
 import { fieldFor } from "./live.js";
@@ -12,14 +12,15 @@ const SCORES = /\b(TD|TDs|touchdown|end zone|field goal|goal|scor\w+|nets|tall(y
 const DENIED = /\b(saves?|robs|denie[sd]|rejection|blocks?|intercept\w*|fumbles?|stops?|stuffs?)\b/i;
 const last = (l) => l[l.length - 1];
 const time = (p) => Date.parse(p?.wallclock) || 0;
-const names = (t) => [...String(t).matchAll(/(?=\b([A-Z][\w'’.-]+) ([A-Z][\w'’-]+))/g)].map((x) => x[2].replace(/['’]s$/, "")).filter((n) => n.length > 2);
+const bare = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""); // Díaz, Diaz
+const names = (t) => [...bare(t).matchAll(/(?=\b([A-Z][\w'’.-]+) ([A-Z][\w'’-]+))/g)].map((x) => x[2].replace(/['’]s?$/, "")).filter((n) => n.length > 2);
 
 // Which play does a clip show? ESPN posts clips a few minutes after the play,
 // and names the player in the headline.
 export function matchClips(clips, plays, scoring) {
   const timed = plays.filter(time), taken = new Map(), out = [];
   for (const c of [...clips].sort((a, b) => a.at - b.at)) {
-    const who = names(c.title), near = (p) => time(p) && time(p) <= c.at && c.at - time(p) < 20 * MIN, hits = (p) => who.filter((n) => p.text?.includes(n)).length;
+    const who = names(c.title), near = (p) => time(p) && time(p) <= c.at && c.at - time(p) < 20 * MIN, hits = (p) => who.filter((n) => bare(p.text).includes(n)).length;
     const pick = (l) => l.map((p) => [hits(p), time(p), p]).filter((x) => x[0]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).pop()?.[2];
     const open = scoring.filter((p) => near(p) && !taken.has(p.id)), named = pick(open);
     const goal = !DENIED.test(c.title) && (SCORES.test(c.title) || !!named);
@@ -28,8 +29,9 @@ export function matchClips(clips, plays, scoring) {
     if (play) taken.set(play.id, c.at); else if (!goal) play = pick(timed.filter((p) => near(p) && !p.scoringPlay));
     out.push({ c, play });
   }
-  const lags = out.filter((x) => x.play).map((x) => x.c.at - time(x.play)).sort((a, b) => a - b), lag = lags[lags.length >> 1] || 5 * MIN;
-  for (const x of out) x.when = x.play ? time(x.play) : x.c.at - lag;
+  const sure = out.filter((x) => x.play?.scoringPlay), lags = (sure.length > 2 ? sure : out.filter((x) => x.play)).map((x) => x.c.at - time(x.play)).sort((a, b) => a - b), lag = lags[lags.length >> 1] || 5 * MIN;
+  const end = Math.max(0, ...timed.map(time));
+  for (const x of out) x.when = x.play ? time(x.play) : end && /\b(champions|walk-?offs?|final out)\b/i.test(x.c.title) ? Math.max(end, x.c.at - lag) : x.c.at - lag;
   // A score with no clip of its own, unless an unplaced clip probably shows it.
   const loose = out.filter((x) => !x.play);
   const missing = scoring.filter((p) => !taken.has(p.id) && !(time(p) && loose.some((x) => x.c.at - time(p) > 0 && x.c.at - time(p) < 16 * MIN)));
@@ -52,6 +54,15 @@ function biggest(list, max) {
   return rated.sort((a, b) => b.w - a.w || b.i - a.i).slice(0, max).sort((a, b) => a.i - b.i).map((x) => x.p);
 }
 
+// Baseball films nearly everything. Keep every score, then the best of the rest.
+const MAX = 16, FINE = /\b(catch|grab|diving|leaping|robs|double play|escapes|strands|throws? out|strikes? out|fans|fantastic|outstanding|incredible|great)\b/i;
+function best(shown) {
+  if (shown.length <= MAX) return shown;
+  const w = ({ c, play }) => (play?.scoringPlay ? 4 : /\b(walk-?off|champions?|wins?)\b/i.test(c.title) ? 3 : FINE.test(c.title) ? 2 : 1);
+  const keep = new Set([...shown].sort((a, b) => w(b) - w(a)).slice(0, MAX));
+  return shown.filter((x) => keep.has(x));
+}
+
 export function recapOf(m, vids) {
   const { g, d, plays } = m, field = fieldFor(m), chapters = [], byId = new Map(plays.map((p) => [String(p.id), p]));
   const at = (p) => (field?.ids ? field.ids.indexOf(String(p.id)) : -1);
@@ -62,7 +73,7 @@ export function recapOf(m, vids) {
   if (reel && singles.length < 4) chapters.push({ kind: "clip", c: reel, title: "The highlights", when: "", score: null });
   else {
     const draws = !["basketball", "cricket"].includes(g.sport), { shown, missing } = matchClips(singles, plays, scoring);
-    const items = shown.map((x) => ({ when: x.when, ch: { kind: "clip", c: x.c, title: x.c.title, when: whenOf(g, x.play) } }));
+    const items = best(shown).map((x) => ({ when: x.when, ch: { kind: "clip", c: x.c, title: x.c.title, when: whenOf(g, x.play) } }));
     if (draws && g.sport !== "soccer") for (const p of biggest(missing, singles.length ? 6 : 10)) if (at(p) >= 0) items.push({ when: time(p), order: plays.indexOf(byId.get(String(p.id))), ch: drawn(p, at(p), g.sport === "football" ? { title: `${(p.scoringType?.displayName || "Score").toLowerCase().replace(/^./, (x) => x.toUpperCase())}, ${(String(p.team?.id) === g.home.id ? g.home : g.away).name}`, text: p.text } : {}) });
     // Without times (older games) the play order is all there is, and it's enough.
     items.sort((a, b) => (a.when && b.when ? a.when - b.when : (a.order ?? 0) - (b.order ?? 0)));
@@ -126,7 +137,7 @@ export function player(update) {
       mark(c.kind === "clip" ? 0 : spent / c.ms);
       if (spent < c.ms) return;
       if (c.kind !== "clip") return go(i + 1);
-// iPhones fetch nothing until asked to play, so ask, and keep the title up until there's a picture.
+      // iPhones fetch nothing until asked to play, so ask, and keep the title up until there's a picture.
       if (!asked) { asked = true; start(v); }
       if (v.readyState >= 3 && !v.paused) { phase = "clip"; update(); } else if (spent > c.ms + 14000) go(i + 1);
     } else if (phase === "clip") {

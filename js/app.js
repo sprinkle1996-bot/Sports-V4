@@ -34,6 +34,19 @@ function tint() {
   if (detail?.look) pane.dataset.look = detail.look; else delete pane.dataset.look;
 }
 
+/* ---- the side column ----
+   iPhone Duo keeps its clock and camera in a column down one side, closed or
+   open on its side. Only one edge is reserved, which is how to tell it from an
+   ordinary phone lying down. The tabs then move into that column. */
+const edge = document.body.appendChild(Object.assign(document.createElement("div"), { ariaHidden: "true" }));
+edge.style.cssText = "position:fixed;top:0;left:0;height:0;width:0;box-sizing:content-box;visibility:hidden;pointer-events:none;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)";
+function rail() {
+  const s = getComputedStyle(edge), r = parseFloat(s.paddingRight) || 0, l = parseFloat(s.paddingLeft) || 0, el = document.documentElement;
+  if (Math.abs(r - l) >= 50) { el.dataset.rail = r > l ? "right" : "left"; el.style.setProperty("--rail", `${Math.max(r, l)}px`); } else delete el.dataset.rail;
+}
+rail();
+new ResizeObserver(rail).observe(edge, { box: "border-box" });
+
 /* ---- drawing ---- */
 let base = "board", detail = null, trail = [], scrolls = new Map();
 let mainQueued = false;
@@ -61,7 +74,7 @@ function centre() {
   }
 }
 
-addEventListener("resize", () => { centred = ""; centre(); });
+addEventListener("resize", () => { rail(); centred = ""; centre(); });
 
 /* ---- loading and refreshing ---- */
 let baseAt = 0, detailAt = 0, baseBusy = false, detailBusy = false;

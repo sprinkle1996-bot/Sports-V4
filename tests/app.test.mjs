@@ -8,6 +8,7 @@ import { toGame, isTight, toTable, toField, groupRounds, mergeNews } from "../js
 import { byKey, LEAGUES } from "../js/leagues.js";
 import { circuit } from "../js/draw.js";
 import { matchClips } from "../js/views/recap.js";
+import { mlbClips, mlbGame, plMatch, officialLinks } from "../js/highlights.js";
 import { watchLink } from "../js/watch.js";
 
 const root = new URL("../", import.meta.url);
@@ -118,4 +119,20 @@ test("every file kept for offline use exists, and none is missing", () => {
 });
 test("league keys are unique and watch links resolve", () => {
   assert.equal(new Set(LEAGUES.map((l) => l.key)).size, LEAGUES.length); assert.match(watchLink("ESPN"), /tv\.youtube/); assert.match(watchLink("ESPN+"), /espn\.com\/watch/); assert.equal(watchLink("ABTV"), "");
+});
+test("baseball clips keep plays and recaps, and drop interviews", () => {
+  const item = (id, headline, duration, tags, guid) => ({ id, headline, duration, guid, date: "2026-10-29T01:00:00Z", keywordsAll: tags.map((value) => ({ value })), playbacks: [{ name: "mp4Avc", url: `https://mlb-cuts-diamond.mlb.com/${id}.mp4` }], image: { templateUrl: "https://img.mlbstatic.com/{formatInstructions}/x" } });
+  const got = mlbClips({ highlights: { highlights: { items: [item("p", "Contreras' RBI double", "00:00:31", ["highlight"], "u1"), item("i", "Yelich: 'Best feeling ever'", "00:01:15", ["highlight", "interview"]), item("c", "Condensed Game", "00:23:58", ["condensed-game"]), item("r", "Game 5 Highlights", "00:07:28", ["game-recap"]), item("a", "Ball 1 overturned after ABS challenge", "00:00:20", ["highlight"], "u2")] } } });
+  assert.deepEqual(got.map((c) => [c.kind, c.len]), [["reel", 448], ["long", 1438], ["play", 31]]); assert.match(got[0].poster, /w_640/);
+  const team = (name) => ({ team: { name } }), games = [1, 2].map((n) => ({ gamePk: n, gameDate: `2026-07-01T${n === 1 ? 17 : 23}:00:00Z`, teams: { home: team("Tampa Bay Rays"), away: team("Milwaukee Brewers") } }));
+  assert.equal(mlbGame({ dates: [{ games }] }, { date: "2026-07-01T23:05Z", home: { full: "Tampa Bay Rays" }, away: { full: "Milwaukee Brewers" } }), 2);
+});
+test("a Premier League match finds its own video, and only one that plays in the US", () => {
+  const g = { lg: "epl", sport: "soccer", state: "post", date: "2026-12-30T20:15Z", home: { name: "Man United", full: "Manchester United" }, away: { name: "Sunderland", full: "Sunderland" } };
+  const it = (title, hotlinkUrl, date = "2026-12-31T00:23:00Z", cc = ["US"]) => ({ title, hotlinkUrl, date, allowedTerritories: [{ countryCodes: cc }] });
+  const good = it("Man Utd 2-0 Sunderland | Highlights", "https://youtu.be/d6IqL8wUaJs?si=x");
+  assert.equal(plMatch([it("Man City 1-0 Sunderland", "https://youtu.be/aaaaaaaaaaa"), good], g).url, "https://www.youtube.com/watch?v=d6IqL8wUaJs");
+  assert.equal(plMatch([{ ...good, allowedTerritories: [{ countryCodes: ["GB"] }] }, { ...good, hotlinkUrl: "https://link.chelseafc.com/x" }, { ...good, date: "2026-09-01T00:00:00Z" }], g), null);
+  assert.equal(officialLinks(g, [], null).length, 1); assert.equal(officialLinks(g, [{ kind: "play" }], null).length, 0); assert.equal(officialLinks({ ...g, state: "in" }, [], null).length, 0);
+  for (const l of LEAGUES) for (const x of officialLinks({ ...g, lg: l.key }, [], null)) assert.match(x.url, /^https:\/\/www\.(youtube|iplt20)\.com\//);
 });
