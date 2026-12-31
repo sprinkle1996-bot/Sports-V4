@@ -256,26 +256,32 @@ function toSeries(list) {
   return [...m.values()];
 }
 
-/* ---- teams ---- */
-export async function team(lgKey, id) {
-  const { path } = byKey[lgKey];
-  const d = await orAll(path, `teams/${encodeURIComponent(id)}`, { ttl: 120000 });
-  const t = d.team || {};
-  const next = t.nextEvent?.[0];
-  return { id: String(t.id || id), lg: lgKey, name: t.shortDisplayName || t.displayName || t.name || "", full: t.displayName || t.name || "", abbr: t.abbreviation || "", logo: logoOf(t), color: t.color || "", alt: t.alternateColor || "",
-    record: t.record?.items?.find((i) => i.type === "total")?.summary || t.record?.items?.[0]?.summary || "", standing: (t.standingSummary || "").replace("American Football Conference", "AFC").replace("National Football Conference", "NFC"), next: next?.competitions ? toGame(next, lgKey) : null };
-}
-export async function schedule(lgKey, id) {
-  const lg = byKey[lgKey];
-  const soccer = lg.sport === "soccer";
+/* ---- teams ----
+   ESPN's teams/{id} address refuses requests from other sites, so the page
+   is built from the schedule, which carries the same details. */
+async function teamFeeds(lgKey, id) {
+  const lg = byKey[lgKey], soccer = lg.sport === "soccer";
   const base = `${SITE}/${soccer ? "soccer/all" : lg.path}/teams/${encodeURIComponent(id)}/schedule`;
   const urls = soccer ? [base, `${base}?fixture=true`] : [base];
   if (["nfl", "cfb", "nba", "nhl", "mlb", "cbb"].includes(lgKey)) urls.push(`${base}?seasontype=3`);
-  const got = await Promise.allSettled(urls.map((u) => getJson(u, { ttl: 120000 })));
-  if (soccer ? got.every((r) => r.status === "rejected") : got[0].status === "rejected") throw got[0].reason;
-  const seen = new Map();
-  for (const r of got) if (r.status === "fulfilled") for (const e of r.value.events || []) if (e.competitions?.length) seen.set(e.id, { ...toGame(e, lgKey), cup: soccer && e.league?.slug && `soccer/${e.league.slug}` !== lg.path ? plainName(e.league.shortName || e.league.name) : "" });
+  const got = await Promise.allSettled(urls.map((u) => getJson(u, { ttl: 60000 })));
+  const ok = got.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  if (!ok.length) throw got[0].reason;
+  return ok;
+}
+export async function schedule(lgKey, id) {
+  const { path, sport } = byKey[lgKey], seen = new Map();
+  for (const d of await teamFeeds(lgKey, id)) for (const e of d.events || []) if (e.competitions?.length) {
+    seen.set(e.id, { ...toGame(e, lgKey), cup: sport === "soccer" && e.league?.slug && `soccer/${e.league.slug}` !== path ? plainName(e.league.shortName || e.league.name) : "" });
+  }
   return [...seen.values()].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+}
+export async function team(lgKey, id) {
+  const t = (await teamFeeds(lgKey, id)).find((d) => d.team)?.team;
+  if (!t) throw new Error("No team");
+  const games = await schedule(lgKey, id), old = Date.now() - 12 * 3600e3;
+  return { id: String(t.id || id), lg: lgKey, name: (byKey[lgKey].college ? t.location : t.name) || t.displayName || "", full: t.displayName || t.name || "", abbr: t.abbreviation || "", logo: logoOf(t), color: t.color || "",
+    record: t.recordSummary || "", standing: t.standingSummary || "", next: games.find((g) => g.state === "in") || games.find((g) => g.state === "pre" && !g.off && Date.parse(g.date) > old) || null };
 }
 const UNITS = { offense: "Offense", defense: "Defense", specialTeam: "Special teams", injuredReserveOrOut: "Injured", suspended: "Suspended", practiceSquad: "Practice squad" };
 export async function roster(lgKey, id) {
