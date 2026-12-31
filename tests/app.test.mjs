@@ -8,7 +8,7 @@ import { toGame, isTight, toTable, toField, groupRounds, mergeNews } from "../js
 import { byKey, LEAGUES } from "../js/leagues.js";
 import { circuit } from "../js/draw.js";
 import { matchClips } from "../js/views/recap.js";
-import { mlbClips, mlbGame, plMatch, officialLinks } from "../js/highlights.js";
+import { mlbClips, mlbGame, officialLinks } from "../js/highlights.js";
 import { watchLink } from "../js/watch.js";
 
 const root = new URL("../", import.meta.url);
@@ -127,12 +127,10 @@ test("baseball clips keep plays and recaps, and drop interviews", () => {
   const team = (name) => ({ team: { name } }), games = [1, 2].map((n) => ({ gamePk: n, gameDate: `2026-07-01T${n === 1 ? 17 : 23}:00:00Z`, teams: { home: team("Tampa Bay Rays"), away: team("Milwaukee Brewers") } }));
   assert.equal(mlbGame({ dates: [{ games }] }, { date: "2026-07-01T23:05Z", home: { full: "Tampa Bay Rays" }, away: { full: "Milwaukee Brewers" } }), 2);
 });
-test("a Premier League match finds its own video, and only one that plays in the US", () => {
-  const g = { lg: "epl", sport: "soccer", state: "post", date: "2026-12-30T20:15Z", home: { name: "Man United", full: "Manchester United" }, away: { name: "Sunderland", full: "Sunderland" } };
-  const it = (title, hotlinkUrl, date = "2026-12-31T00:23:00Z", cc = ["US"]) => ({ title, hotlinkUrl, date, allowedTerritories: [{ countryCodes: cc }] });
-  const good = it("Man Utd 2-0 Sunderland | Highlights", "https://youtu.be/d6IqL8wUaJs?si=x");
-  assert.equal(plMatch([it("Man City 1-0 Sunderland", "https://youtu.be/aaaaaaaaaaa"), good], g).url, "https://www.youtube.com/watch?v=d6IqL8wUaJs");
-  assert.equal(plMatch([{ ...good, allowedTerritories: [{ countryCodes: ["GB"] }] }, { ...good, hotlinkUrl: "https://link.chelseafc.com/x" }, { ...good, date: "2026-09-01T00:00:00Z" }], g), null);
-  assert.equal(officialLinks(g, [], null).length, 1); assert.equal(officialLinks(g, [{ kind: "play" }], null).length, 0); assert.equal(officialLinks({ ...g, state: "in" }, [], null).length, 0);
-  for (const l of LEAGUES) for (const x of officialLinks({ ...g, lg: l.key }, [], null)) assert.match(x.url, /^https:\/\/www\.(youtube|iplt20)\.com\//);
+test("games with no video of their own link to an official channel", () => {
+  const g = { lg: "epl", sport: "soccer", state: "post", date: "2026-12-30T20:15Z", home: { name: "Man United" }, away: { name: "Sunderland" } };
+  const [x] = officialLinks(g, [{ kind: "talk" }]); assert.equal(x.title, "Man United v Sunderland"); assert.equal(x.url, "https://www.youtube.com/@NBCSports/search?query=Man%20United%20Sunderland%20highlights%202026");
+  assert.equal(officialLinks({ ...g, lg: "nfl", sport: "football" }, [])[0].title, "Sunderland at Man United");
+  assert.equal(officialLinks(g, [{ kind: "play" }]).length, 0); assert.equal(officialLinks({ ...g, state: "in" }, []).length, 0);
+  for (const l of LEAGUES) for (const y of officialLinks({ ...g, lg: l.key }, [])) assert.match(y.url, /^https:\/\/www\.(youtube|iplt20)\.com\//);
 });

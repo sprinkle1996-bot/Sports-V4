@@ -290,7 +290,7 @@ export function game([lgKey, id], ctx) {
       if (!m) return err ? failed("This game") : loading(6);
       const { g, d } = m;
       if (isHidden(g)) return html`${hero(m)}<div class="stack">${preview(m)}</div>`;
-      const vids = mem.extra?.clips?.length ? mem.extra.clips : clipsOf(d), links = officialLinks(g, vids, mem.extra?.match), film = g.state === "post" && !g.off ? show.load(() => recapOf(m, vids), `${vids.length}`) : null, box = boxScore(m, mem), pl = g.state === "pre" ? "" : playList(m, mem), stats = g.sport === "cricket" ? "" : teamStats(m);
+      const vids = mem.extra?.clips?.length ? mem.extra.clips : clipsOf(d), links = officialLinks(g, vids), film = g.state === "post" && !g.off ? show.load(() => recapOf(m, vids), `${vids.length}`) : null, box = boxScore(m, mem), pl = g.state === "pre" ? "" : playList(m, mem), stats = g.sport === "cricket" ? "" : teamStats(m);
       const list = [["sum", g.state === "pre" ? "Preview" : g.state === "in" ? "Live" : "Game"], pl && ["plays", "Plays"], g.state !== "pre" && String(box) && ["box", g.sport === "soccer" ? "Lineups" : g.sport === "cricket" ? "Scorecard" : "Box score"], g.state !== "pre" && String(stats) && ["stats", "Stats"], (vids.length || film || links.length) && ["clips", "Clips"]].filter(Boolean);
       const tab = list.some(([k]) => k === mem.tab) ? mem.tab : "sum";
       view.wp = wpPoints(m);
