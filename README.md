@@ -46,8 +46,9 @@ apps share that address. V3 itself isn't touched.
   from ESPN; no video is copied.
 - **Highlights beyond ESPN.** Baseball clips, recaps and condensed games come from
   MLB's own feed and play in the app. No ad-free video of the Premier League or
-  most NFL games is offered in the US, so those games link to the official
-  highlights on YouTube (NBC Sports', the NFL's and so on). They are links, never
+  most NFL games is offered in the US, so those games link to the exact
+  official video on YouTube (NBC Sports', the NFL's and so on), found through the
+  news Worker's YouTube search when you open Clips. They are links, never
   embedded players, so the no-ads rule still holds inside the app.
 - **iPhone Duo.** Closed, or open on its side, the tabs sit in the column under the
   clock and the page takes the full height. Open and upright it shows two columns.

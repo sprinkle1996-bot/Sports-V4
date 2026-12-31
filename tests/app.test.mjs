@@ -8,7 +8,7 @@ import { toGame, isTight, toTable, toField, groupRounds, mergeNews } from "../js
 import { byKey, LEAGUES } from "../js/leagues.js";
 import { circuit } from "../js/draw.js";
 import { matchClips } from "../js/views/recap.js";
-import { mlbClips, mlbGame, officialLinks } from "../js/highlights.js";
+import { mlbClips, mlbGame, pickVideo, wantsLink, officialLink } from "../js/highlights.js";
 import { watchLink } from "../js/watch.js";
 
 const root = new URL("../", import.meta.url);
@@ -127,10 +127,18 @@ test("baseball clips keep plays and recaps, and drop interviews", () => {
   const team = (name) => ({ team: { name } }), games = [1, 2].map((n) => ({ gamePk: n, gameDate: `2026-07-01T${n === 1 ? 17 : 23}:00:00Z`, teams: { home: team("Tampa Bay Rays"), away: team("Milwaukee Brewers") } }));
   assert.equal(mlbGame({ dates: [{ games }] }, { date: "2026-07-01T23:05Z", home: { full: "Tampa Bay Rays" }, away: { full: "Milwaukee Brewers" } }), 2);
 });
-test("games with no video of their own link to an official channel", () => {
-  const g = { lg: "epl", sport: "soccer", state: "post", date: "2026-12-30T20:15Z", home: { name: "Man United" }, away: { name: "Sunderland" } };
-  const [x] = officialLinks(g, [{ kind: "talk" }]); assert.equal(x.title, "Man United v Sunderland"); assert.equal(x.url, "https://www.youtube.com/@NBCSports/search?query=Man%20United%20Sunderland%20highlights%202026");
-  assert.equal(officialLinks({ ...g, lg: "nfl", sport: "football" }, [])[0].title, "Sunderland at Man United");
-  assert.equal(officialLinks(g, [{ kind: "play" }]).length, 0); assert.equal(officialLinks({ ...g, state: "in" }, []).length, 0);
-  for (const l of LEAGUES) for (const y of officialLinks({ ...g, lg: l.key }, [])) assert.match(y.url, /^https:\/\/www\.(youtube|iplt20)\.com\//);
+test("a highlight link opens the exact official video, or says there isn't one", () => {
+  const T = (full, name = full) => ({ full, name }), v = (title, channelName, pubDate, videoId = "9hzZOpj72Ug") => ({ title, channelName, pubDate, videoId });
+  const g = { lg: "epl", id: "1", sport: "soccer", state: "post", date: "2026-12-30T20:15Z", home: T("Aston Villa"), away: T("Liverpool") };
+  const right = v("Aston Villa v. Liverpool | PREMIER LEAGUE HIGHLIGHTS | 12/30/2026", "NBC Sports", "2026-12-30T23:24:12Z");
+  const fan = v("Aston Villa 2-5 Liverpool | Premier League Highlights", "Xtreme Sport", "2026-12-31T08:55:05Z", "jwbwVT53EPg"), other = v("Fulham v. Arsenal | PREMIER LEAGUE HIGHLIGHTS | 12/30/2026", "NBC Sports", "2026-12-30T22:04:52Z", "uayIccobeSM");
+  assert.deepEqual(pickVideo([fan, other, right], g), { id: "9hzZOpj72Ug", by: "NBC Sports" });
+  assert.equal(pickVideo([fan, other, { ...right, pubDate: "2026-04-01T00:00:00Z" }, { ...right, title: "Reactions to Aston Villa v. Liverpool highlights" }], g), null);
+  const mu = { ...g, home: T("Manchester United", "Man United"), away: T("Brighton & Hove Albion", "Brighton") };
+  assert.ok(pickVideo([v("Manchester United v. Brighton | PREMIER LEAGUE HIGHLIGHTS", "NBC Sports", "2026-12-30T23:24:12Z")], mu)); assert.equal(pickVideo([v("Manchester City v. Brighton | PREMIER LEAGUE HIGHLIGHTS", "NBC Sports", "2026-12-30T23:24:12Z")], mu), null);
+  const f1 = { lg: "f1", sport: "racing", field: true, state: "post", name: "Etihad Airways Abu Dhabi Grand Prix", date: "2026-12-04T09:30Z", end: "2026-12-06T13:00Z" };
+  assert.equal(pickVideo([v("Qualifying Highlights | 2026 Abu Dhabi Grand Prix", "FORMULA 1", "2026-12-05T15:44:26Z", "slwwnfLeQyM"), v("Race Highlights | 2026 Abu Dhabi Grand Prix", "FORMULA 1", "2026-12-06T15:27:19Z", "gYVEQWkpIMA")], f1).id, "gYVEQWkpIMA");
+  assert.equal(officialLink(g, { id: "9hzZOpj72Ug", by: "NBC Sports" }).url, "https://www.youtube.com/watch?v=9hzZOpj72Ug"); assert.equal(officialLink(g, undefined).url, undefined); assert.match(officialLink(g, null).url, /\/results\?search_query=Aston%20Villa%20v\.%20Liverpool/);
+  assert.equal(wantsLink(g, [{ kind: "talk" }]), true); assert.equal(wantsLink(g, [{ kind: "play" }]), false); assert.equal(wantsLink({ ...g, state: "in" }), false);
+  assert.match(officialLink(f1, null).url, /Race%20Highlights%202026%20Abu%20Dhabi%20Grand%20Prix/);
 });

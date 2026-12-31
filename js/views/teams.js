@@ -4,7 +4,7 @@ import { team, schedule, roster, player, search, espnNews, board } from "../api.
 import { byKey } from "../leagues.js";
 import { prefs, save, activeLeagues, isFollowed, isHidden, reveal, learnColor } from "../store.js";
 import { logo, tabs, gameRow, panel, empty, loading, failed, face, followBtn, icon, statusOf, dates, startLabel, topBar, offsite } from "../parts.js";
-import { eventLinks } from "../highlights.js";
+import { wantsLink, officialLink, findVideo } from "../highlights.js";
 import { storyRow } from "./news.js";
 import { golfField, raceField } from "./live.js";
 import { deep } from "../util.js";
@@ -108,7 +108,7 @@ export function playerPage([lg, id], ctx) {
 
 /* ---- a golf tournament or race weekend ---- */
 export function eventPage([lg, id], ctx) {
-  let ev = null, err = false, ses = null, open = "", all = false;
+  let ev = null, err = false, ses = null, open = "", all = false, video, looking = false;
   const view = {
     title: "Event", look: "night", every: () => (ev?.state === "in" ? 30000 : 0),
     async load() { try { const l = await board(lg, sportsToday()); ev = l.find((e) => e.id === id) || l[0]; if (!ev) throw 0; view.title = ev.name; view.wash = [`#${byKey[lg].tint}`, `#${byKey[lg].tint}`]; err = false; } catch { err = true; } },
@@ -120,7 +120,8 @@ export function eventPage([lg, id], ctx) {
       if (isHidden(ev)) return head;
       const mine = s.rows.filter((r) => isFollowed(lg, r.id)), rows = all || racing ? s.rows : s.rows.slice(0, 25);
       const line = (r, pin) => { const k = `${pin ? "p" : ""}${r.id || r.name}`, isOpen = open === k; return html`<li data-key="${k}" class="${isFollowed(lg, r.id) ? "is-mine" : ""}"><div class="lb"><span class="num pos">${r.pos}</span>${r.flag ? html`<img class="flag" src="${r.flag}" alt="${r.country}" loading="lazy">` : ""}${racing || !r.rounds.length ? html`<a class="nm" href="#~player/${lg}/${r.id}">${r.name}</a>` : html`<button type="button" class="nm" data-act="card" data-v="${k}" aria-expanded="${isOpen ? "true" : "false"}">${r.name}</button>`}${r.thru ? html`<span class="soft">${r.thru === "F" ? "Done" : `Thru ${r.thru}`}</span>` : ""}${racing ? "" : html`<b class="lb-s num" data-flip>${r.score}</b>`}</div>${isOpen ? card(r, lg) : ""}</li>`; };
-      const off = offsite(eventLinks(ev));
+      const link = wantsLink(ev), off = link ? offsite(officialLink(ev, video)) : "";
+      if (link && !looking) { looking = true; findVideo(ev).catch(() => null).then((v) => { video = v; ctx.update(); }); }
       return html`${head}${ev.sessions.length > 1 ? tabs(ev.sessions.map((x, n) => [n, x.name]), i, "ses", "Session") : ""}<div class="stack">${s.state === "pre" && !racing ? "" : racing ? raceField(ev, s) : golfField(ev, s, open)}${off}
         ${mine.length ? html`<section class="panel"><h2>Following</h2><ol class="lbs">${mine.map((r) => line(r, true))}</ol></section>` : ""}
         ${s.rows.length && s.state !== "pre" ? html`<section class="panel" data-key="lb-${i}">${racing ? "" : html``}<ol class="lbs">${rows.map((r) => line(r))}</ol>${!racing && s.rows.length > 25 ? html`<button type="button" class="more" data-act="all">${all ? "Show the top 25" : `Show all ${s.rows.length} players`}</button>` : ""}</section>` : empty(s.state === "pre" ? `Starts ${weekday(s.date)} at ${clockTime(s.date)}` : "Results aren't posted yet")}</div>`;

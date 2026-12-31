@@ -5,7 +5,7 @@ import { byKey } from "../leagues.js";
 import { prefs, isHidden, reveal } from "../store.js";
 import { cleanStory } from "../clean.js";
 import { logo as anyLogo, statusOf, ordered, washOf, tabs, ink as anyInk, loading, failed, face, startLabel, offsite } from "../parts.js";
-import { extras, officialLinks } from "../highlights.js";
+import { extras, wantsLink, officialLink, findVideo } from "../highlights.js";
 import { winProb, shotChart } from "../draw.js";
 import { liveField } from "./live.js";
 import { recapOf, player } from "./recap.js";
@@ -290,12 +290,13 @@ export function game([lgKey, id], ctx) {
       if (!m) return err ? failed("This game") : loading(6);
       const { g, d } = m;
       if (isHidden(g)) return html`${hero(m)}<div class="stack">${preview(m)}</div>`;
-      const vids = mem.extra?.clips?.length ? mem.extra.clips : clipsOf(d), links = officialLinks(g, vids), film = g.state === "post" && !g.off ? show.load(() => recapOf(m, vids), `${vids.length}`) : null, box = boxScore(m, mem), pl = g.state === "pre" ? "" : playList(m, mem), stats = g.sport === "cricket" ? "" : teamStats(m);
-      const list = [["sum", g.state === "pre" ? "Preview" : g.state === "in" ? "Live" : "Game"], pl && ["plays", "Plays"], g.state !== "pre" && String(box) && ["box", g.sport === "soccer" ? "Lineups" : g.sport === "cricket" ? "Scorecard" : "Box score"], g.state !== "pre" && String(stats) && ["stats", "Stats"], (vids.length || film || links.length) && ["clips", "Clips"]].filter(Boolean);
+      const vids = mem.extra?.clips?.length ? mem.extra.clips : clipsOf(d), link = wantsLink(g, vids), film = g.state === "post" && !g.off ? show.load(() => recapOf(m, vids), `${vids.length}`) : null, box = boxScore(m, mem), pl = g.state === "pre" ? "" : playList(m, mem), stats = g.sport === "cricket" ? "" : teamStats(m);
+      const list = [["sum", g.state === "pre" ? "Preview" : g.state === "in" ? "Live" : "Game"], pl && ["plays", "Plays"], g.state !== "pre" && String(box) && ["box", g.sport === "soccer" ? "Lineups" : g.sport === "cricket" ? "Scorecard" : "Box score"], g.state !== "pre" && String(stats) && ["stats", "Stats"], (vids.length || film || link) && ["clips", "Clips"]].filter(Boolean);
       const tab = list.some(([k]) => k === mem.tab) ? mem.tab : "sum";
+      if (tab === "clips" && link && !mem.looking) { mem.looking = true; findVideo(g).catch(() => null).then((v) => { mem.video = v; if (!v) setTimeout(() => { mem.looking = false; }, 600000); ctx.update(); }); }
       view.wp = wpPoints(m);
       let body;
-      if (tab === "plays") body = pl; else if (tab === "box") body = box; else if (tab === "stats") body = html`${shots(m, mem)}${stats}`; else if (tab === "clips") body = html`${film ? show.render() : ""}${offsite(links)}${clips(vids)}`;
+      if (tab === "plays") body = pl; else if (tab === "box") body = box; else if (tab === "stats") body = html`${shots(m, mem)}${stats}`; else if (tab === "clips") body = html`${film ? show.render() : ""}${link ? offsite(officialLink(g, mem.video)) : ""}${clips(vids)}`;
       else if (g.state === "pre") body = html`${liveField(m, mem)}${preview(m)}${outlook(m)}${leaders(m)}${lastFive(m)}${stats}${injuries(m)}`;
       else body = html`${liveField(m, mem)}${view.wp.length > 8 ? html`<section class="panel" data-key="wpb"><h2>Win probability</h2>${winProb(view.wp, g.home, g.away, ink(g.home), ink(g.away), g.state === "post")}</section>` : ""}${scoring(m)}${leaders(m)}${recap(m)}${preview(m)}`;
       return html`${hero(m)}${list.length > 1 ? tabs(list, tab, "game-tab", "Game sections") : ""}<div class="stack" data-key="body-${tab}">${body}</div>${err ? html`<p class="stale">Couldn't refresh. Showing the last update.</p>` : ""}`;

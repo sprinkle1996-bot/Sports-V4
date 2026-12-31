@@ -147,4 +147,8 @@ export const face = (id, lg, w = 48) => {
 };
 
 /* ---- highlights on someone else's site: always a link, never a player ---- */
-export const offsite = (links) => !links.length ? "" : html`<section class="panel" data-key="off"><h2>Official highlights</h2><ul class="off">${links.map((l) => html`<li><a href="${l.url}" target="_blank" rel="noopener noreferrer"><span class="off-pic">${l.pic ? html`<img src="${l.pic}" alt="" loading="lazy">` : ""}${icon.play}</span><span><b>${l.title}</b><span class="soft">${l.by}</span></span>${icon.out}</a></li>`)}</ul><p class="soft">${links.some((l) => /YouTube/.test(l.by)) ? "Opens outside the app. YouTube may show its own ads." : "Opens outside the app."}</p></section>`;
+export function offsite(l) {
+  if (!l) return "";
+  const row = html`<span class="off-pic">${l.pic ? html`<img src="${l.pic}" alt="" loading="lazy">` : ""}${l.url ? icon.play : ""}</span><span><b>${l.title}</b><span class="soft">${l.by}</span></span>`;
+  return html`<section class="panel" data-key="off"><h2>Official highlights</h2><div class="off">${l.url ? html`<a data-key="${l.url}" href="${l.url}" target="_blank" rel="noopener noreferrer">${row}${icon.out}</a>` : html`<div class="off-wait" data-key="wait" role="status">${row}</div>`}</div><p class="soft">Opens in YouTube, which may show its own ads.</p></section>`;
+}
