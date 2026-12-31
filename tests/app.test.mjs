@@ -142,3 +142,11 @@ test("a highlight link opens the exact official video, or says there isn't one",
   assert.equal(wantsLink(g, [{ kind: "talk" }]), true); assert.equal(wantsLink(g, [{ kind: "play" }]), false); assert.equal(wantsLink({ ...g, state: "in" }), false);
   assert.match(officialLink(f1, null).url, /Race%20Highlights%202026%20Abu%20Dhabi%20Grand%20Prix/);
 });
+
+test("dragging a league tab keeps hidden leagues and loses none", async () => {
+  const { reorder } = await import("../js/leaguebar.js");
+  const l = [{ key: "a", on: true }, { key: "b", on: false }, { key: "c", on: true }, { key: "d", on: true }];
+  const r = reorder(l, ["d", "a", "c"]);
+  assert.deepEqual(r.map((x) => x.key), ["d", "a", "c", "b"]);
+  assert.equal(r.find((x) => x.key === "b").on, false);
+});

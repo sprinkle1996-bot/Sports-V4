@@ -2,14 +2,21 @@
 import { html, monthDay } from "../util.js";
 import { standings, polls, playoffs } from "../api.js";
 import { byKey, COLUMNS } from "../leagues.js";
-import { activeLeagues, isFollowed, isHidden } from "../store.js";
-import { logo, tabs, panel, empty, loading, failed, statusOf, icon, leagueMenu, topBar } from "../parts.js";
+import { prefs, isFollowed, isHidden } from "../store.js";
+import { leagueBar, elsewhere, hasTeams } from "../leaguebar.js";
+import { logo, tabs, panel, empty, loading, failed, statusOf, icon, topBar, noTeams } from "../parts.js";
 
-let lg = "", mode = {};
+const mode = {};
 const got = new Map();
 const modesOf = (l) => [["table", l.divisions ? "Conference" : l.polls ? "Conferences" : "Standings"], l.divisions && ["div", "Division"], l.polls && ["poll", "Top 25"], l.playoffs && ["po", "Playoffs"]].filter(Boolean);
-export const pickLeague = (k) => { if (byKey[k]) lg = k; };
-const cur = () => { const on = activeLeagues(); if (!on.some((l) => l.key === lg)) lg = on[0]?.key || "nfl"; return byKey[lg]; };
+const cur = () => byKey[elsewhere()];
+// My teams: only the tables your teams are in.
+const mineIn = () => [...new Set(prefs.follows.filter((f) => f.kind !== "player").map((f) => f.lg))].map((k) => byKey[k]);
+async function loadMine(paint) {
+  const list = mineIn(), out = new Map(), put = () => { got.set("yours", { v: list.flatMap((l) => (out.get(l.key) || []).map((g) => ({ l, g }))) }); paint(); };
+  await Promise.all(list.map((l) => standings(l.key, Boolean(l.divisions)).then((v) => { out.set(l.key, v.filter((g) => g.rows.some((r) => isFollowed(l.key, r.id)))); }, () => {})));
+  if (list.length && !out.size) { if (!got.get("yours")?.v) got.set("yours", { err: true }); paint(); } else put();
+}
 const modeOf = (l) => { const all = modesOf(l); return all.some(([k]) => k === mode[l.key]) ? mode[l.key] : l.polls ? "poll" : "table"; };
 
 const zone = (c) => (/^#?[0-9a-f]{6}$/i.test(c || "") ? `#${c.replace("#", "")}` : "#8a93a5");
@@ -38,16 +45,21 @@ function series(list) {
 
 export const tablesView = {
   title: "Standings",
-  tint: () => cur().tint,
-  every: () => (modeOf(cur()) === "po" ? 30000 : 300000),
+  tint: () => cur()?.tint || "",
+  every: () => (cur() && modeOf(cur()) === "po" ? 30000 : 300000),
   async load(force, paint) {
+    if (!cur()) { await loadMine(paint); return true; }
     const l = cur(), m = modeOf(l), k = `${l.key}|${m}`;
     try { got.set(k, { v: m === "poll" ? await polls(l.key) : m === "po" ? await playoffs(l.key) : await standings(l.key, m === "div") }); }
     catch { if (!got.get(k)?.v) got.set(k, { err: true }); }
     paint(); return true;
   },
-  act(name, v) { if (name === "tl") lg = v; else if (name === "tm") mode[cur().key] = v; else return false; return true; },
+  act(name, v) { if (name === "tm") mode[cur().key] = v; else return false; return true; },
   render() {
+    if (!cur()) {
+      const r = got.get("yours"), v = (r?.v || []).filter(({ l, g }) => g.rows.some((x) => isFollowed(l.key, x.id)));
+      return html`${topBar("Standings")}${leagueBar("yours")}<div class="board" data-key="b-yours">${!hasTeams() ? noTeams("Follow a team and its table shows up here.") : !r ? loading(8) : r.err ? failed("Standings") : v.length ? v.map(({ l, g }) => panel(g.name === l.name || /^(overall|standings)$/i.test(g.name) ? l.name : `${l.label} ${g.name}`, table(g, l, "div"), { key: `${l.key}-${g.name}`, act: l.key })) : empty("No tables right now", "They return when your teams' seasons start.")}</div>`;
+    }
     const l = cur(), m = modeOf(l), r = got.get(`${l.key}|${m}`), modes = modesOf(l);
     let body;
     if (!r) body = loading(8);
@@ -57,7 +69,7 @@ export const tablesView = {
     else if (m === "poll") body = html`<div class="board">${r.v.slice(0, 4).map((p) => panel(p.name, html`<ol class="poll">${p.rows.map((t) => html`<li class="${isFollowed(l.key, t.id) ? "is-mine" : ""}"><a href="#~team/${l.key}/${t.id}"><span class="num pos">${t.rank}</span>${logo(t, { w: 24 })}<span class="nm">${t.name}</span><span class="soft">${t.record}</span><span class="mv ${t.prev > t.rank ? "up" : t.prev && t.prev < t.rank ? "dn" : ""}">${!t.prev ? "New" : t.prev > t.rank ? html`${icon.up}${t.prev - t.rank}` : t.prev < t.rank ? html`${icon.down}${t.rank - t.prev}` : ""}</span></a></li>`)}</ol>`))}</div>`;
     else { const v = [...r.v].sort((a, b) => Number(b.rows.some((x) => isFollowed(l.key, x.id))) - Number(a.rows.some((x) => isFollowed(l.key, x.id)))); body = html`<div class="board">${v.map((g) => panel(v.length === 1 ? l.name : g.name, table(g, l, m), { key: g.name }))}</div>`; }
     return html`
-      ${topBar("Standings", leagueMenu([activeLeagues().map((x) => [x.key, x.name, x.label])], l.key, "tl"))}
+      ${topBar("Standings")}${leagueBar(l.key)}
       ${modes.length > 1 ? tabs(modes, m, "tm", "Table type") : ""}
       <div data-key="b-${l.key}-${m}">${body}</div>`;
   },

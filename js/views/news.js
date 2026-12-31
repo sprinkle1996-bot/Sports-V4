@@ -3,13 +3,13 @@
 import { html, raw, ago } from "../util.js";
 import { news, espnNews, mergeNews, story, small, stories } from "../api.js";
 import { byKey } from "../leagues.js";
-import { activeLeagues, prefs } from "../store.js";
+import { prefs } from "../store.js";
+import { leagueBar, elsewhere, hasTeams } from "../leaguebar.js";
 import { cleanStory, plainText } from "../clean.js";
-import { empty, loading, failed, leagueMenu, topBar } from "../parts.js";
+import { empty, loading, failed, topBar, noTeams } from "../parts.js";
 
-let pick = prefs.follows.length ? "yours" : "";
 const got = new Map();
-const now = () => { const on = activeLeagues(); if (pick === "yours" && prefs.follows.some((f) => f.kind !== "player")) return pick; return on.some((l) => l.key === pick) ? pick : on[0]?.key || "nfl"; };
+const now = elsewhere;
 
 export const storyRow = (s, lead = false) => html`
   <a class="story-row ${lead ? "lead" : ""}" data-key="${s.key}" href="#~story/${s.key}">
@@ -21,7 +21,7 @@ export const newsView = {
   tint: () => byKey[now()]?.tint || "",
   every: () => 300000,
   async load(force, paint) {
-    const k = now();
+    const k = now(); if (k === "yours" && !hasTeams()) return true;
     const put = (list) => { got.set(k, { v: list }); paint(); };
     try {
       if (k === "yours") {
@@ -33,13 +33,12 @@ export const newsView = {
     } catch { if (!got.get(k)?.v?.length) got.set(k, { err: true }); paint(); }
     return true;
   },
-  act(name, v) { if (name !== "nl") return false; pick = v; return true; },
+  act: () => false,
   render() {
     const k = now(), r = got.get(k), items = r?.v || [];
-    const groups = [prefs.follows.some((f) => f.kind !== "player") ? [["yours", "Your teams", "Yours"]] : [], activeLeagues().map((l) => [l.key, l.name, l.label])];
     return html`
-      ${topBar("News", leagueMenu(groups, k, "nl"))}
-      <div class="news" data-key="nb-${k}">${!r ? loading(5) : r.err ? failed("News") : items.length ? items.slice(0, 40).map((s, i) => storyRow(s, i === 0)) : empty("No stories right now", "Try another league.")}</div>`;
+      ${topBar("News")}${leagueBar(k)}
+      <div class="news" data-key="nb-${k}">${k === "yours" && !hasTeams() ? noTeams("Follow a team and its stories show up here.") : !r ? loading(5) : r.err ? failed("News") : items.length ? items.slice(0, 40).map((s, i) => storyRow(s, i === 0)) : empty("No stories right now", "Try another league.")}</div>`;
   },
 };
 

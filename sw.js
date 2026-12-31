@@ -3,7 +3,7 @@
 // the next open without changing any version number.
 const CACHE = "sports-v4-shell";
 const SHELL = ["./", "css/app.css", "manifest.json", "icons/app.svg", "icons/app-180.png",
-  ...["app", "api", "clean", "draw", "highlights", "leagues", "parts", "store", "tracks", "util", "watch", "views/board", "views/game", "views/live", "views/news", "views/recap", "views/tables", "views/teams"].map((f) => `js/${f}.js`),
+  ...["app", "api", "clean", "draw", "highlights", "leaguebar", "leagues", "parts", "store", "tracks", "util", "watch", "views/board", "views/game", "views/live", "views/news", "views/recap", "views/tables", "views/teams"].map((f) => `js/${f}.js`),
   ...["BarlowCondensed-SemiBold", "BarlowCondensed-Bold"].map((f) => `fonts/${f}.woff2`)];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));

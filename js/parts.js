@@ -22,6 +22,7 @@ export const icon = {
   flag: (on) => I('<path d="M12 3.2l7.5 2.6v5.7c0 4.5-3.1 7.7-7.5 9.3-4.4-1.6-7.5-4.8-7.5-9.3V5.8z"/>', on ? 'data-on="1"' : ""),
   up: I('<path d="M6 14.5 12 8.5l6 6"/>'), down: I('<path d="M6 9.5l6 6 6-6"/>'), next: I('<path d="M9.5 6l6 6-6 6"/>'),
   prev: I('<path d="M18 6v12l-9-6zM6.5 6v12" fill="currentColor"/>'), skip: I('<path d="M6 6v12l9-6zM17.5 6v12" fill="currentColor"/>'), full: I('<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/>'),
+  close: I('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
   out: I('<path d="M8 16 17 7M9.5 6.5H17.5V14.5"/>'),
   play: I('<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>'), pause: I('<path d="M8.5 6v12M15.5 6v12" stroke-width="3.6"/>'),
 };
@@ -121,16 +122,13 @@ export function fieldRow(f, { day = "", rows = 5, league = false } = {}) {
 }
 export const dates = (f) => { const a = monthDay(f.date), b = monthDay(f.end || f.date); return a === b ? a : `${a} to ${b}`; };
 
-export const panel = (title, body, { key, note = "", href = "", cls = "" } = {}) => html`
+export const panel = (title, body, { key, note = "", href = "", act = "", cls = "" } = {}) => html`
   <section class="panel ${cls}" data-key="${key || title}">
-    <h2 class="p-head">${href ? html`<a href="${href}">${title}${icon.next}</a>` : title}${note ? html`<span class="soft">${note}</span>` : ""}</h2>
+    <h2 class="p-head">${href ? html`<a href="${href}">${title}${icon.next}</a>` : act ? html`<button type="button" data-act="league" data-v="${act}">${title}${icon.next}</button>` : title}${note ? html`<span class="soft">${note}</span>` : ""}</h2>
     <div class="rows">${body}</div>
   </section>`;
 
-// The league switch in the corner of every main page: the phone's own menu.
-export const leagueMenu = (groups, current, act) => { const all = groups.flat(), on = all.find(([v]) => v === current);
-  return html`<label class="pill" data-key="menu"><span>${on?.[2] || on?.[1] || ""}</span>${icon.down}<span class="vh">Choose a league</span><select data-pick="${act}">${groups.map((g) => g.map(([v, text]) => html`<option value="${v}" ${v === current ? "selected" : ""}>${text}</option>`))}</select></label>`; };
-export const topBar = (title, menu, extra = "") => html`<header class="top" data-key="top"><h1>${title}</h1><div class="top-act">${extra}${menu}</div></header>`;
+export const topBar = (title) => html`<header class="top" data-key="top"><h1>${title}</h1><div class="top-act"><a class="ib" href="#~settings" aria-label="Settings">${icon.gear}</a></div></header>`;
 
 export const tabs = (items, current, action, name) => html`
   <div class="tabs" role="group" aria-label="${name}" data-key="tabs-${action}">${items.map(([v, text, extra]) => html`
@@ -152,3 +150,4 @@ export function offsite(l) {
   const row = html`<span class="off-pic">${l.pic ? html`<img src="${l.pic}" alt="" loading="lazy">` : ""}${l.url ? icon.play : ""}</span><span><b>${l.title}</b><span class="soft">${l.by}</span></span>`;
   return html`<section class="panel" data-key="off"><h2>Official highlights</h2><div class="off">${l.url ? html`<a data-key="${l.url}" href="${l.url}" target="_blank" rel="noopener noreferrer">${row}${icon.out}</a>` : html`<div class="off-wait" data-key="wait" role="status">${row}</div>`}</div><p class="soft">Opens in YouTube, which may show its own ads.</p></section>`;
 }
+export const noTeams = (text) => empty("No teams yet", text, html`<a class="btn" href="#~search">Find a team</a>`);

@@ -3,48 +3,40 @@ import { html, monthDay, clockTime, dayShort, relDay, sportsToday, weekday } fro
 import { team, schedule, roster, player, search, espnNews, board } from "../api.js";
 import { byKey } from "../leagues.js";
 import { prefs, save, activeLeagues, isFollowed, isHidden, reveal, learnColor } from "../store.js";
-import { logo, tabs, gameRow, panel, empty, loading, failed, face, followBtn, icon, statusOf, dates, startLabel, topBar, offsite } from "../parts.js";
+import { logo, tabs, gameRow, panel, empty, loading, failed, face, followBtn, icon, statusOf, dates, startLabel, offsite } from "../parts.js";
 import { wantsLink, officialLink, findVideo } from "../highlights.js";
+import { resetOrder } from "../leaguebar.js";
 import { storyRow } from "./news.js";
 import { golfField, raceField } from "./live.js";
 import { deep } from "../util.js";
 
 const info = new Map();
-export const teamsView = {
-  title: "Teams",
-  every: () => 60000,
-  async load(force, paint) {
-    await Promise.all(prefs.follows.filter((f) => f.kind !== "player").map(async (f) => {
-      try {
-        const t = await team(f.lg, f.id); info.set(`${f.lg}/${f.id}`, t);
-        if (t.color) learnColor(f.lg, t);
-        if (!f.logo && t.logo) { f.logo = t.logo; f.name = t.name || f.name; f.abbr = t.abbr; save(); }
-      } catch { /* the row still links to the team */ }
-      paint();
-    }));
-    return true;
-  },
-  act(name, v) {
-    if (name !== "move-up" && name !== "unfollow") return false;
-    const i = prefs.follows.findIndex((f) => `${f.lg}/${f.id}` === v); if (i < 0) return true;
-    const l = [...prefs.follows];
-    if (name === "unfollow") l.splice(i, 1); else if (i) l.splice(i - 1, 0, l.splice(i, 1)[0]);
-    save({ follows: l }); return true;
-  },
-  render() {
-    const teams = prefs.follows.filter((f) => f.kind !== "player"), people = prefs.follows.filter((f) => f.kind === "player");
-    return html`
-      ${topBar("Teams", "", html`<a class="ib" href="#~settings" aria-label="Settings">${icon.gear}</a>`)}
-      <a class="searchbar" data-key="sb" href="#~search">${icon.search}<span>Find a team or player to follow</span></a>
-      ${!prefs.follows.length ? empty("No teams yet", "Follow a team and its next game, news and scores stay one tap away.") : ""}
-      <div class="mine-list" data-key="ml">${teams.map((f) => { const t = info.get(`${f.lg}/${f.id}`); return html`
-        <section class="tcard" data-look="night" style="--wa:${deep(f.color || t?.color)}" data-key="${f.lg}/${f.id}">
-          <a class="tc-head" href="#~team/${f.lg}/${f.id}">${logo({ ...f, logo: f.logo || t?.logo }, { w: 48, on: "dark" })}<span><b>${t?.name || f.name}</b><span class="soft">${[byKey[f.lg].label, t?.record, t?.standing].filter(Boolean).join(", ")}</span></span></a>
-          ${t?.next ? gameRow(t.next, { dark: true }) : ""}
-        </section>`; })}</div>
-      ${people.length ? panel("Players", people.map((p) => html`<div class="prow"><a href="#~player/${p.lg}/${p.id}">${face(p.id, p.lg, 40)}<span><b>${p.name}</b><span class="soft">${byKey[p.lg].name}</span></span></a><button type="button" class="btn" data-act="unfollow" data-v="${p.lg}/${p.id}">Unfollow</button></div>`), { key: "people" }) : ""}`;
-  },
-};
+let teamsAt = 0;
+export async function loadTeams(force, paint) {
+  if (!force && Date.now() - teamsAt < 60000 && prefs.follows.every((f) => f.kind === "player" || info.has(`${f.lg}/${f.id}`))) return;
+  teamsAt = Date.now();
+  await Promise.all(prefs.follows.filter((f) => f.kind !== "player").map(async (f) => {
+    try {
+      const t = await team(f.lg, f.id); info.set(`${f.lg}/${f.id}`, t);
+      if (t.color) learnColor(f.lg, t);
+      if (!f.logo && t.logo) { f.logo = t.logo; f.name = t.name || f.name; f.abbr = t.abbr; save(); }
+    } catch { /* the row still links to the team */ }
+    paint();
+  }));
+}
+export function unfollow(v) { save({ follows: prefs.follows.filter((f) => `${f.lg}/${f.id}` !== v) }); }
+
+// Everyone you follow, with each team's next game unless it's already above.
+export function followed(shown) {
+  const teams = prefs.follows.filter((f) => f.kind !== "player"), people = prefs.follows.filter((f) => f.kind === "player");
+  return html`<div class="mine-list" data-key="ml">${teams.map((f) => { const t = info.get(`${f.lg}/${f.id}`); return html`
+      <section class="tcard" data-look="night" style="--wa:${deep(f.color || t?.color)}" data-key="${f.lg}/${f.id}">
+        <a class="tc-head" href="#~team/${f.lg}/${f.id}">${logo({ ...f, logo: f.logo || t?.logo }, { w: 48, on: "dark" })}<span><b>${t?.name || f.name}</b><span class="soft">${[byKey[f.lg].label, t?.record, t?.standing].filter(Boolean).join(", ")}</span></span></a>
+        ${t?.next && !shown.has(f.lg + t.next.id) ? gameRow(t.next, { dark: true }) : ""}
+      </section>`; })}</div>
+    ${people.length ? html`<div class="board" data-key="people">${panel("Players", people.map((p) => html`<div class="prow"><a href="#~player/${p.lg}/${p.id}">${face(p.id, p.lg, 40)}<span><b>${p.name}</b><span class="soft">${byKey[p.lg].name}</span></span></a><button type="button" class="btn" data-act="unfollow" data-v="${p.lg}/${p.id}">Unfollow</button></div>`))}</div>` : ""}
+    <a class="searchbar" data-key="sb" href="#~search">${icon.search}<span>Find a team or player to follow</span></a>`;
+}
 
 /* ---- one team ---- */
 export function teamPage([lg, id], ctx) {
@@ -164,14 +156,15 @@ export function settingsPage(_, ctx) {
       else if (name === "sw") save({ [v]: !prefs[v] });
       else if (name === "lg-on") save({ leagues: prefs.leagues.map((l) => (l.key === v ? { ...l, on: !l.on } : l)) });
       else if (name === "lg-up" || name === "lg-dn") { const l = [...prefs.leagues], i = l.findIndex((x) => x.key === v), j = i + (name === "lg-up" ? -1 : 1); if (l[j]) [l[i], l[j]] = [l[j], l[i]]; save({ leagues: l }); }
+      else if (name === "lg-reset") resetOrder();
       else return false;
       ctx.update(); return true;
     },
     render: () => html`<div class="stack">
       <section class="panel"><h2>Appearance</h2>${tabs([["night", "Dark"], ["day", "Light"], ["auto", "Match phone"]], prefs.theme, "theme", "Appearance")}</section>
       <section class="panel"><h2>Scores</h2>${sw("hideScores", "Hide scores", "For watching later. Open a game to uncover its score.")}${sw("showLine", "Show the betting line", "Point spread and total before a game, as plain numbers.")}</section>
-      <section class="panel"><h2>Leagues</h2><p class="soft">Turn off what you don't follow. The order here is the order on Scores.</p>
-        <ul class="lgs">${prefs.leagues.map((l, i) => html`<li data-key="lg-${l.key}"><label><input type="checkbox" role="switch" data-act="lg-on" data-v="${l.key}" ${l.on ? "checked" : ""}><span>${byKey[l.key].name}</span></label><button type="button" class="ib" data-act="lg-up" data-v="${l.key}" aria-label="Move ${byKey[l.key].name} up" ${i ? "" : "disabled"}>${icon.up}</button><button type="button" class="ib" data-act="lg-dn" data-v="${l.key}" aria-label="Move ${byKey[l.key].name} down" ${i < prefs.leagues.length - 1 ? "" : "disabled"}>${icon.down}</button></li>`)}</ul></section>
+      <section class="panel"><h2>Leagues</h2><p class="soft">Turn off what you don't follow. The order here is the order of the tabs. You can also hold a tab and drag it.</p>
+        <ul class="lgs">${prefs.leagues.map((l, i) => html`<li data-key="lg-${l.key}"><label><input type="checkbox" role="switch" data-act="lg-on" data-v="${l.key}" ${l.on ? "checked" : ""}><span>${byKey[l.key].name}</span></label><button type="button" class="ib" data-act="lg-up" data-v="${l.key}" aria-label="Move ${byKey[l.key].name} up" ${i ? "" : "disabled"}>${icon.up}</button><button type="button" class="ib" data-act="lg-dn" data-v="${l.key}" aria-label="Move ${byKey[l.key].name} down" ${i < prefs.leagues.length - 1 ? "" : "disabled"}>${icon.down}</button></li>`)}</ul><button type="button" class="more reset" data-act="lg-reset">Reset tab order</button></section>
       <section class="panel"><h2>No ads</h2><p class="soft">This page is only allowed to run its own code, so ad scripts and ad frames can't load. Betting promos and sponsored stories are left out of the news, and sponsors' names are taken off bowls, races and tournaments. Your settings stay on this device.</p></section></div>`,
   };
 }

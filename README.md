@@ -19,10 +19,15 @@ apps share that address. V3 itself isn't touched.
 
 ## What's in it
 
-- **Scores**: your teams first, then a shelf of the closest live games you can
-  swipe, then every league. Swipe the day row, or tap the calendar for any date.
-  The menu in the corner narrows it to one league. The day turns over at 4 a.m.,
-  so West Coast games stay up past midnight.
+- **League tabs**, carried over from V3: My teams, Live, All, then each league, in
+  a row that stays put as you scroll. The choice is shared, so moving between
+  Scores, Standings and News keeps you on the same league. Hold a league and drag
+  to reorder; Settings can reset it.
+- **Scores**: *My teams* has today's games plus each team's record and next game.
+  *All* has your teams, a shelf of the closest live games, then every league. A
+  league tab can narrow to Live, Final or, for college, the Top 25. Swipe the day
+  row, or tap the calendar for any date. The day turns over at 4 a.m., so West
+  Coast games stay up past midnight.
 - **Live field**, on every game page. Drag the slider, or press play, to run the
   game back. The left-hand team always attacks to the right.
 
@@ -52,10 +57,11 @@ apps share that address. V3 itself isn't touched.
   embedded players, so the no-ads rule still holds inside the app.
 - **iPhone Duo.** Closed, or open on its side, the tabs sit in the column under the
   clock and the page takes the full height. Open and upright it shows two columns.
-- **Standings**: conference and division tables, Top 25 polls, playoff brackets.
+  This needs the Home Screen app: in a Safari tab, Safari keeps that column for
+  its own buttons and a page can't draw there, so the app shows a tip instead.
+- **Standings**: just your teams' tables, or a league's conference and division tables, Top 25 polls, playoff brackets.
 - **News**: your teams or any league, read inside the app.
-- **Teams**: record and next game for each team you follow, plus team pages,
-  rosters and player pages.
+- Team pages, rosters and player pages, from search or any team name.
 - **Settings**: hide scores, dark or light look, betting line on or off, and
   which leagues show in what order.
 - On an unfolded phone, tablet or computer, the list and the game sit side by side.
