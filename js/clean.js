@@ -17,7 +17,7 @@ export function isPromo({ title = "", description = "", link = "" } = {}) {
 const FILLER = /^\W*(subscribe|sign up|advertis(e)?ment|sponsored|paid content|click here|download (the|our) app|follow us|follow (cbs|espn|yahoo|bbc|sky)|read more:|more:|related:|watch:|buy tickets|get tickets|shop (now|the)|join our|listen to|newsletter|all rights reserved|copyright|this (article|post) (contains|may contain) affiliate|we may earn)/i;
 export function isFiller(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();
-  if (!t) return true;
+  if (!t || /^[-_*—\s]+$/.test(t) || /^See AP.s full .* coverage/i.test(t)) return true;
   return FILLER.test(t) || (t.length < 600 && isPromo({ title: t }));
 }
 

@@ -182,15 +182,20 @@ export async function board(lgKey, day) {
 
 export async function summary(lgKey, id) {
   const { path, sport } = byKey[lgKey], d = await orAll(path, `summary?event=${encodeURIComponent(id)}`);
-  if (sport === "cricket") d.balls = await balls(path, id, d.header?.competitions?.[0]?.status?.period || 1).catch(() => []);
+  if (sport === "cricket") d.balls = await balls(path, id, d.header?.competitions?.[0]?.status?.period || 1);
   return d;
 }
-// The latest balls of an innings. The feed is paged with the newest on the last page.
+// The latest balls of an innings, newest page last. Only one of ESPN's two
+// addresses may answer a browser, so both are tried.
 async function balls(path, id, inning) {
-  const url = (page) => `${SITE}/${path}/playbyplay?event=${encodeURIComponent(id)}&period=${inning}&page=${page}`;
-  const first = (await getJson(url(1), { ttl: 60000 })).commentary || {};
-  const last = first.pageCount > 1 ? (await getJson(url(first.pageCount))).commentary : first;
-  return last?.items?.length ? last.items : first.items || [];
+  const get = (host, page, ttl) => getJson(`${host}/${path}/playbyplay?event=${encodeURIComponent(id)}&period=${inning}&page=${page}`, { ttl, again: false }).then((d) => d.commentary || {});
+  for (const host of [`${WEB}/site/v2/sports`, SITE]) {
+    try {
+      const first = await get(host, 1, 60000), last = first.pageCount > 1 ? await get(host, first.pageCount, 0) : first;
+      return last.items?.length ? last.items : first.items || [];
+    } catch { /* try the other address */ }
+  }
+  return [];
 }
 
 /* ---- standings ---- */

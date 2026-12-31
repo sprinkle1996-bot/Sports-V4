@@ -23,7 +23,7 @@ test("real news is kept, including news about gambling", () => {
     assert.equal(isPromo({ title }), false, title);
 });
 test("sales lines inside a story are removed", () => {
-  for (const t of ["Subscribe to our newsletter", "ADVERTISEMENT", "Sign up for the morning email", "New FanDuel users get $200 in bonus bets", ""]) assert.equal(isFiller(t), true, t);
+  for (const t of ["Subscribe to our newsletter", "ADVERTISEMENT", "Sign up for the morning email", "New FanDuel users get $200 in bonus bets", "------", "See AP’s full NBA coverage here", ""]) assert.equal(isFiller(t), true, t);
   assert.equal(isFiller("Goff finished 24 of 32 for 275 yards and a touchdown."), false);
 });
 test("sponsors come off event names", () => {
