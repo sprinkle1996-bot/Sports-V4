@@ -288,7 +288,7 @@ export async function roster(lgKey, id) {
   const d = await orAll(byKey[lgKey].path, `teams/${encodeURIComponent(id)}/roster`, { ttl: 600000 });
   const list = d.athletes || [];
   const groups = list[0]?.items ? list.map((g) => ({ name: UNITS[g.position] || g.position || "", items: g.items || [] })) : [{ name: "Players", items: list }];
-  const coach = d.coach?.[0];
+  const coach = byKey[lgKey].sport === "soccer" ? null : d.coach?.[0]; // ESPN's soccer coaches are years out of date
   return { coach: coach ? `${coach.firstName || ""} ${coach.lastName || ""}`.trim() : "", groups: groups.filter((g) => g.items.length).map((g) => ({ name: g.name, players: g.items.map((p) => ({
     id: String(p.id), name: p.displayName || p.fullName || "", no: p.jersey || "", pos: p.position?.abbreviation || "", size: [p.displayHeight, p.displayWeight].filter(Boolean).join(", "),
     from: p.experience?.displayValue || p.citizenship || "", hurt: p.injuries?.[0]?.status || "" })) })) };
