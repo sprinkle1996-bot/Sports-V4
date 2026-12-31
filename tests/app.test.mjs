@@ -3,9 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { isPromo, isFiller, plainName } from "../js/clean.js";
-import { html, raw, safeUrl, sportsToday, addDays, teamInk, contrast } from "../js/util.js";
+import { html, raw, safeUrl, sportsToday, addDays, teamInk, contrast, deep, washes } from "../js/util.js";
 import { toGame, isTight, toTable, toField, groupRounds, mergeNews } from "../js/api.js";
 import { byKey, LEAGUES } from "../js/leagues.js";
+import { circuit } from "../js/draw.js";
 import { watchLink } from "../js/watch.js";
 
 const root = new URL("../", import.meta.url);
@@ -69,7 +70,27 @@ test("the same story from two feeds shows once, newest first", () => {
   assert.deepEqual(mergeNews([{ key: "a", title: "Big win", at: "2026-01-01" }, { key: "b", title: "Big Win!", at: "2026-01-02" }, { key: "c", title: "Other", at: "2026-01-03" }]).map((s) => s.key), ["c", "a"]);
 });
 test("team colours stay readable on both backgrounds", () => {
-  for (const bg of ["f8faf7", "143527"]) for (const c of ["ffffff", "000000", "143527", "ffd200", ""]) assert.ok(contrast(teamInk(c, "", bg).slice(1), bg) >= 3);
+  for (const bg of ["ffffff", "20242e"]) for (const c of ["ffffff", "000000", "20242e", "ffd200", ""]) assert.ok(contrast(teamInk(c, "", bg).slice(1), bg) >= 3);
+});
+test("every team colour makes a background white text can be read on", () => {
+  for (const c of ["ffffff", "000000", "ffd200", "fdb927", "95bfe5", "0b162a", "e31937", "#5086ce", "a5acaf", "", null]) assert.ok(contrast(deep(c).slice(1), "ffffff") >= 7, String(c));
+});
+test("two teams in the same colour still get different backgrounds", () => {
+  const red = { color: "d11317", alt: "ffffff" }, red2 = { color: "ce1126", alt: "000000" }, blue = { color: "003e7e", alt: "ffffff" };
+  for (const [a, b] of [[red, red2], [red, blue], [red, { color: "e81828", alt: "003278" }], [{ color: "e81828", alt: "003278" }, red]]) { const [x, y] = washes(a, b); assert.notEqual(x, y); }
+});
+test("a football spot becomes yards from the home goal line", () => {
+  const at = (possessionText) => toGame(event({ situation: { possessionText, distance: 6 }, competitors: [{ homeAway: "home", team: { id: "1", abbreviation: "SEA" } }, { homeAway: "away", team: { id: "2", abbreviation: "LAR" } }] }), "nfl").sit.yard;
+  assert.equal(at("SEA 35"), 35); assert.equal(at("LAR 20"), 80); assert.equal(at("50"), 50); assert.equal(at(""), null);
+});
+test("cricket scores are split into runs and overs", () => {
+  const side = (homeAway, winner, l) => ({ homeAway, winner, score: "112 (16.4/20 ov, target 196)", team: { id: homeAway, displayName: homeAway, color: "#5086ce" }, linescores: [l] });
+  const g = toGame({ id: "1", competitions: [{ status: { summary: "Home won by 5 runs", type: { state: "post", shortDetail: "Final" } }, competitors: [side("home", "true", { isBatting: true, runs: 167, wickets: 5, overs: 20 }), side("away", "false", { isBatting: true, runs: 112, wickets: 10, overs: 16.4 })] }] }, "ipl");
+  assert.deepEqual([g.home.score, g.away.score, g.home.win, g.away.win, g.home.color, g.note], ["167/5", "112", true, false, "5086ce", "Home won by 5 runs"]);
+});
+test("circuits on the calendar have an outline that closes", () => {
+  for (const [name, city] of [["Yas Marina Circuit", "Abu Dhabi"], ["Autódromo José Carlos Pace", "São Paulo"], ["Silverstone Circuit", "Silverstone"], ["Circuit de Monaco", "Monte Carlo"], ["Circuit of the Americas", "Austin"], ["Las Vegas Strip Circuit", "Las Vegas"]]) { const p = circuit(name, city); assert.ok(p, name); assert.deepEqual(p[0], p[p.length - 1]); }
+  assert.equal(circuit("Somewhere new", ""), null);
 });
 test("the page forbids outside scripts and frames, and links to no sportsbook", () => {
   const csp = file("index.html").match(/Content-Security-Policy" content="([^"]+)/)[1];

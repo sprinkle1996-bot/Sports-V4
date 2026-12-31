@@ -84,6 +84,41 @@ export const teamInk = (color, alt, surface) => {
   return toward ? "#ffffff" : "#000000";
 };
 
+// A team colour turned into a background: same hue, deep enough for white text.
+const toHsl = ([r, g, b]) => {
+  r /= 255; g /= 255; b /= 255;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, l = (hi + lo) / 2;
+  if (!d) return [0, 0, l];
+  const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+};
+const fromHsl = (h, s, l) => {
+  const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return [f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, "0")).join("");
+};
+const clean = (c) => { const x = String(c || "").replace("#", ""); return /^[0-9a-f]{6}$/i.test(x) ? x : ""; };
+const vivid = (c) => { const [, s, l] = toHsl(toRgb(c)); return s > 0.22 && l > 0.07 && l < 0.93; };
+const GREY = "3a404c";
+export function deep(color) {
+  const c = clean(color); if (!c || !vivid(c)) return `#${GREY}`;
+  let [h, s, l] = toHsl(toRgb(c));
+  s = Math.min(s, 0.86); l = Math.min(0.42, Math.max(0.2, l));
+  let hex = fromHsl(h, s, l);
+  while (contrast(hex, "ffffff") < 7.2 && l > 0.08) { l -= 0.01; hex = fromHsl(h, s, l); }
+  return `#${hex}`;
+}
+const hueGap = (a, b) => { const x = Math.abs(toHsl(toRgb(a))[0] - toHsl(toRgb(b))[0]); return Math.min(x, 360 - x); };
+// Two backgrounds that can be told apart, even when both teams wear red.
+export function washes(a, b) {
+  const choose = (t) => [t?.color, t?.alt].map(clean).filter((c) => c && vivid(c));
+  const [A, B] = [choose(a), choose(b)];
+  const first = A[0] || "";
+  const second = B.find((c) => !first || hueGap(c, first) > 22) || "";
+  if (second || !B[0]) return [deep(first), deep(second)];
+  const other = A.find((c) => hueGap(c, B[0]) > 22);
+  return other ? [deep(other), deep(B[0])] : [deep(first), `#${GREY}`];
+}
+
 /* ---- DOM patching ----
    Live updates patch the page in place, so scroll positions, an open
    drive, or a playing clip survive every refresh. */
@@ -104,8 +139,9 @@ function patchNode(from, to) {
     if (keepOpen && a.name === "open") continue;
     if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
   }
-  if (from.tagName === "INPUT") return;
+  if (from.tagName === "INPUT") { if (from.type === "range") from.value = to.getAttribute("value"); return; }
   patchChildren(from, to);
+  if (from.tagName === "SELECT") { const on = from.querySelector("option[selected]"); if (on) from.value = on.value; }
   if (flips) { from.classList.remove("flip"); void from.offsetWidth; from.classList.add("flip"); }
 }
 

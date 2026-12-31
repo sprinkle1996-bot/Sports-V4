@@ -4,8 +4,9 @@ Live scores, standings and news for every league you follow. No ads.
 
 V4 is a new app, not an edit of [V3](https://github.com/sprinkle1996-bot/Sports-V3).
 It uses the same public data (ESPN, plus the existing news Worker) and nothing
-else from it. The look comes from hand-operated ballpark scoreboards: number
-plates hung on painted steel, yellow while a game is on, white once it's settled.
+else from it. Apple Sports is the reference for the look: scores you can read at
+a glance on the teams' own colors. The app has no color of its own. It takes
+your first team's, or the league's when you pick one.
 
 ## Put it on your phone
 
@@ -18,17 +19,31 @@ apps share that address. V3 itself isn't touched.
 
 ## What's in it
 
-- **Board**: every league on one page. Your teams first, then games being
-  played, then the rest by league. "Close one" marks tight games late on.
-  The day turns over at 4 a.m., so West Coast games stay up past midnight.
-- **Game page**: line score, football field, bases and count, shot charts,
-  win probability you can drag through to replay the game, drives and plays,
-  box score, team stats, recap and clips. Refreshes every 8 seconds when live.
-- **Tables**: conference and division standings, Top 25 polls, playoff brackets.
+- **Scores**: your teams first, then a shelf of the closest live games you can
+  swipe, then every league. Swipe the day row, or tap the calendar for any date.
+  The menu in the corner narrows it to one league. The day turns over at 4 a.m.,
+  so West Coast games stay up past midnight.
+- **Live field**, on every game page. Drag the slider, or press play, to run the
+  game back. The left-hand team always attacks to the right.
+
+  | Sport | What it shows |
+  | --- | --- |
+  | Football | Ball, line to gain, each play of the drive; every drive once it's over |
+  | Basketball | Every shot on a full court, with the latest one's arc |
+  | Hockey | Shots, goals and where the puck was last played |
+  | Soccer | Shots, goals and the latest action, plus both lineups in formation |
+  | Baseball | Runners, count, the pitches of the at-bat, where the ball was hit |
+  | Cricket | Runs by area of the field, the batters, this over ball by ball |
+  | Golf | All 18 holes, which are playing hard, where the leaders are |
+  | Formula 1 | The real circuit with cars in running order (gaps aren't to scale) |
+
+- **Game page**: line score, win probability you can drag through, plays, box
+  score, team stats, recap and clips. Refreshes every 8 seconds when live.
+- **Standings**: conference and division tables, Top 25 polls, playoff brackets.
 - **News**: your teams or any league, read inside the app.
 - **Teams**: record and next game for each team you follow, plus team pages,
   rosters and player pages.
-- **Settings**: hide scores, day or night look, betting line on or off, and
+- **Settings**: hide scores, dark or light look, betting line on or off, and
   which leagues show in what order.
 - On an unfolded phone, tablet or computer, the list and the game sit side by side.
 
@@ -63,11 +78,15 @@ node --test                   # Node 20 or newer
 | `js/clean.js` | Everything that removes advertising |
 | `js/api.js` | Fetches data and flattens it |
 | `js/store.js` | Preferences, kept in this browser only |
+| `js/draw.js` | Every field, court, rink and chart |
+| `js/views/live.js` | Turns a sport's data into its live field |
+| `js/tracks.js` | Formula 1 circuit outlines |
 | `js/views/` | One file per page |
 | `sw.js` | Instant and offline opening. Scores are never cached by it |
 
 Pushing to `main` is all a release takes; there are no version numbers to bump.
 If you add a file under `js/`, add it to the list in `sw.js` (a test checks this).
 
-Type is [Barlow](https://github.com/jpt/barlow), under the SIL Open Font License
-(`fonts/OFL.txt`). Scores and stories belong to their publishers.
+Numbers are set in [Barlow](https://github.com/jpt/barlow), under the SIL Open Font
+License (`fonts/OFL.txt`); text uses the device's own font. Circuit outlines come from
+[bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT License. Scores and stories belong to their publishers.

@@ -60,9 +60,18 @@ const recordOf = (c) => {
   const x = r.find((i) => i.type === "total" || i.name === "overall") || r[0];
   return x?.summary || x?.displayValue || "";
 };
-export function side(c = {}, college = false) {
+const hex = (c) => String(c || "").replace("#", "");
+// Cricket scores arrive as "112 (16.4/20 ov, target 196)"; split off the overs.
+const cricketScore = (c) => {
+  const l = (c.linescores || []).filter((x) => x.isBatting).pop();
+  if (!l) return { score: "", overs: "" };
+  return { score: `${l.runs}${l.wickets < 10 ? `/${l.wickets}` : ""}`, overs: l.overs ? `${l.overs} ov` : "" };
+};
+export function side(c = {}, college = false, cricket = false) {
   const t = c.team || {};
   const rank = c.curatedRank?.current ?? c.rank;
+  if (cricket) return { id: String(t.id || ""), name: t.displayName || t.name || "To be decided", full: t.displayName || "", abbr: t.abbreviation || "", logo: logoOf(t), color: hex(t.color), alt: hex(t.alternateColor),
+    win: String(c.winner) === "true", rank: 0, record: recordOf(c), form: "", lines: [], ...cricketScore(c) };
   return {
     id: String(t.id || c.id || ""), name: t.shortDisplayName || (college ? t.location || t.nickname : t.name) || t.displayName || "To be decided",
     full: t.displayName || t.name || "", abbr: t.abbreviation || "", logo: logoOf(t),
@@ -98,6 +107,12 @@ export function isTight(g) {
   }
 }
 
+// "SEA 35" as yards from the home goal line, 0 to 100.
+const spot = (text, g) => {
+  const m = String(text || "").match(/^(?:(\S+)\s+)?(\d{1,2})$/); if (!m) return null;
+  return +m[2] === 50 ? 50 : m[1] === g.home.abbr ? +m[2] : m[1] === g.away.abbr ? 100 - m[2] : null;
+};
+
 export function toGame(ev, lgKey) {
   const lg = byKey[lgKey];
   const comp = ev.competitions?.[0] || {};
@@ -108,17 +123,18 @@ export function toGame(ev, lgKey) {
     id: String(ev.id), lg: lgKey, sport: lg.sport, date: ev.date || comp.date, state: type.state || "pre",
     detail: type.shortDetail || type.detail || "", off: /POSTPONED|CANCELED|SUSPENDED|DELAYED/.test(type.name || "") ? type.description : "",
     tbd: comp.timeValid === false || ev.timeValid === false, period: comp.status?.period ?? st.period ?? 0, clock: comp.status?.displayClock || st.displayClock || "",
-    home: side(cs.find((c) => c.homeAway === "home") || cs[0], lg.college), away: side(cs.find((c) => c.homeAway === "away") || cs[1], lg.college),
+    home: side(cs.find((c) => c.homeAway === "home") || cs[0], lg.college, lg.sport === "cricket"), away: side(cs.find((c) => c.homeAway === "away") || cs[1], lg.college, lg.sport === "cricket"),
     note: plainName(comp.notes?.[0]?.headline || ""), tv: tvOf(comp), neutral: !!comp.neutralSite, venue: comp.venue?.fullName || "",
     round: ev.season?.slug || "", seasonType: ev.season?.type, series: comp.series?.summary || "",
   };
   // In a few leagues the "Final" detail repeats the date; keep the short part.
   if (g.state === "post") g.detail = g.off || (type.shortDetail || type.description || "Final").replace(/^FT$/, "Final").replace(/^\d+\/\d+ - /, "");
+  if (g.sport === "cricket" && g.state !== "pre") { g.note = comp.status?.summary || st.summary || g.note; if (g.state === "in") g.detail = g.period > 1 ? "2nd innings" : "1st innings"; }
   const s = comp.situation;
   if (g.state === "in" && s) {
     g.sit = { last: s.lastPlay?.text || "", down: s.shortDownDistanceText ? `${s.shortDownDistanceText}${s.possessionText ? ` at ${s.possessionText}` : ""}` : "",
       poss: s.possession ? String(s.possession) : "", red: !!s.isRedZone, balls: s.balls, strikes: s.strikes, outs: s.outs,
-      on: [!!s.onFirst, !!s.onSecond, !!s.onThird] };
+      on: [!!s.onFirst, !!s.onSecond, !!s.onThird], yard: spot(s.possessionText, g), toGo: s.distance || 0 };
   }
   g.tight = isTight(g);
   return g;
@@ -153,7 +169,7 @@ export function toField(ev, lgKey) {
   const done = sessions.filter((s) => s.state === "post" && s.rows.length);
   const main = live || (racing ? done[done.length - 1] || sessions[0] : sessions[0]);
   return { id: String(ev.id), lg: lgKey, sport: lg.sport, field: true, name: plainName(ev.name || ev.shortName), date: ev.date, end: ev.endDate || sessions[0]?.end || sessions[sessions.length - 1]?.date || ev.date,
-    state: live ? "in" : ev.status?.type?.state || main?.state || "pre", detail: main?.detail || "", sessions, main: Math.max(0, sessions.indexOf(main)), venue: ev.circuit?.fullName || "" };
+    state: live ? "in" : ev.status?.type?.state || main?.state || "pre", detail: main?.detail || "", sessions, main: Math.max(0, sessions.indexOf(main)), venue: ev.circuit?.fullName || "", city: ev.circuit?.address?.city || "" };
 }
 
 export async function board(lgKey, day) {
@@ -164,7 +180,18 @@ export async function board(lgKey, day) {
   return (d.events || []).filter((e) => e.competitions?.length).map((e) => (field ? toField(e, lgKey) : toGame(e, lgKey)));
 }
 
-export const summary = (lgKey, id) => orAll(byKey[lgKey].path, `summary?event=${encodeURIComponent(id)}`);
+export async function summary(lgKey, id) {
+  const { path, sport } = byKey[lgKey], d = await orAll(path, `summary?event=${encodeURIComponent(id)}`);
+  if (sport === "cricket") d.balls = await balls(path, id, d.header?.competitions?.[0]?.status?.period || 1).catch(() => []);
+  return d;
+}
+// The latest balls of an innings. The feed is paged with the newest on the last page.
+async function balls(path, id, inning) {
+  const url = (page) => `${SITE}/${path}/playbyplay?event=${encodeURIComponent(id)}&period=${inning}&page=${page}`;
+  const first = (await getJson(url(1), { ttl: 60000 })).commentary || {};
+  const last = first.pageCount > 1 ? (await getJson(url(first.pageCount))).commentary : first;
+  return last?.items?.length ? last.items : first.items || [];
+}
 
 /* ---- standings ---- */
 const num = (s) => { const v = Number(s?.value ?? String(s?.displayValue ?? "").replace("+", "")); return Number.isNaN(v) ? null : v; };
@@ -280,7 +307,7 @@ export async function team(lgKey, id) {
   const t = (await teamFeeds(lgKey, id)).find((d) => d.team)?.team;
   if (!t) throw new Error("No team");
   const games = await schedule(lgKey, id), old = Date.now() - 12 * 3600e3;
-  return { id: String(t.id || id), lg: lgKey, name: (byKey[lgKey].college ? t.location : t.name) || t.displayName || "", full: t.displayName || t.name || "", abbr: t.abbreviation || "", logo: logoOf(t), color: t.color || "",
+  return { id: String(t.id || id), lg: lgKey, name: (byKey[lgKey].college ? t.location : t.name) || t.displayName || "", full: t.displayName || t.name || "", abbr: t.abbreviation || "", logo: logoOf(t), color: hex(t.color), alt: hex(t.alternateColor),
     record: t.recordSummary || "", standing: t.standingSummary || "", next: games.find((g) => g.state === "in") || games.find((g) => g.state === "pre" && !g.off && Date.parse(g.date) > old) || null };
 }
 const UNITS = { offense: "Offense", defense: "Defense", specialTeam: "Special teams", injuredReserveOrOut: "Injured", suspended: "Suspended", practiceSquad: "Practice squad" };

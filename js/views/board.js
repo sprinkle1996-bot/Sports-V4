@@ -1,9 +1,9 @@
-// The board: every league on one page for the chosen day.
-import { html, sportsToday, addDays, fromYmd, weekday, dayLong, clockTime } from "../util.js";
+// Scores: every league on one page for the chosen day.
+import { html, sportsToday, addDays, fromYmd, weekday, clockTime, relDay, dayLong } from "../util.js";
 import { board as fetchBoard } from "../api.js";
 import { byKey } from "../leagues.js";
-import { activeLeagues, isFollowed, prefs, cachedBoard, cacheBoard } from "../store.js";
-import { gameRow, fieldRow, panel, empty, loading, icon } from "../parts.js";
+import { activeLeagues, isFollowed, prefs, cachedBoard, cacheBoard, learnColor } from "../store.js";
+import { gameRow, fieldRow, panel, empty, loading, icon, leagueMenu, topBar } from "../parts.js";
 
 const data = new Map(); // "nfl|20261231" -> { games, at, err }
 const slot = (lg, day) => (byKey[lg].kind === "field" ? `${lg}|` : `${lg}|${day}`);
@@ -35,7 +35,8 @@ export function pickBoard({ d, f }) {
 }
 
 export const boardView = {
-  title: "Board",
+  title: "Scores",
+  tint: () => byKey[filter]?.tint || "",
   every: () => 5000,
   async load(force, paint) {
     if (followToday) day = sportsToday();
@@ -52,7 +53,7 @@ export const boardView = {
     const at = day;
     await Promise.all(due.map(async (l) => {
       const k = slot(l.key, at), prev = data.get(k);
-      try { data.set(k, { games: await fetchBoard(l.key, at), at: Date.now() }); }
+      try { data.set(k, { games: await fetchBoard(l.key, at), at: Date.now() }); for (const g of data.get(k).games) if (g.home) { learnColor(l.key, g.home); learnColor(l.key, g.away); } }
       catch (e) { data.set(k, { games: prev?.games || [], at: Date.now(), err: true, since: prev?.err ? prev.since : prev?.at || 0 }); }
       paint();
     }));
@@ -80,44 +81,46 @@ export const boardView = {
     if (!days.includes(day)) days[day < days[0] ? "unshift" : "push"](day);
     const updated = Math.max(0, ...per.map((p) => (p.s && !p.s.err ? p.s.at : 0)));
 
-    let body = [];
+    const body = [], cards = (list) => html`<div class="cards">${list.map((g) => row(g, { league: true, card: true }))}</div>`;
+    const isCard = (g) => g.state === "in" && !g.field;
     if (filter === "all" || filter === "live") {
-      const pool = filter === "live" ? live : all;
-      const yours = sortGames(pool.filter(mine)), used = new Set(yours.map((g) => g.lg + g.id));
-      if (yours.length) body.push(panel("Your teams", yours.map((g) => row(g, { league: true })), { key: "yours" }));
-      const now = sortGames(live.filter((g) => !used.has(g.lg + g.id)));
-      if (now.length) { body.push(panel("Playing now", now.map((g) => row(g, { league: true })), { key: "now" })); now.forEach((g) => used.add(g.lg + g.id)); }
-      if (filter === "all") for (const { l, games } of per) {
-        const rest = sortGames(games.filter((g) => !used.has(g.lg + g.id)));
-        if (!rest.length) continue;
-        const cap = l.college ? 8 : 16, open = expanded.has(l.key) || rest.length <= cap + 2;
-        body.push(panel(l.name, html`${(open ? rest : sortGames([...rest].sort((a, b) => ORDER[a.state] - ORDER[b.state] || best(a) - best(b)).slice(0, cap))).map((g) => row(g))}${rest.length > cap + 2 ? html`<button type="button" class="more" data-key="more-${l.key}" data-act="more" data-v="${l.key}">${open ? "Show fewer" : `Show all ${rest.length} games`}</button>` : ""}`, { key: l.key }));
+      const pool = filter === "live" ? live : all, used = new Set(), take = (l) => { l.forEach((g) => used.add(g.lg + g.id)); return l; }, left = (l) => l.filter((g) => !used.has(g.lg + g.id));
+      const yours = take(sortGames(pool.filter(mine))), hot = yours.filter(isCard), calm = yours.filter((g) => !isCard(g));
+      if (hot.length) body.push(html`<div class="wide" data-key="hot">${cards(hot)}</div>`);
+      if (calm.length) body.push(panel("Your teams", calm.map((g) => row(g, { league: true })), { key: "yours" }));
+      const now = sortGames(left(live)), shelf = now.filter(isCard);
+      if (filter === "live") { if (now.length) body.push(html`<div class="wide" data-key="now">${cards(shelf)}</div>`, now.some((g) => g.field) ? panel("Under way", now.filter((g) => g.field).map((g) => row(g, { league: true })), { key: "way" }) : ""); }
+      else {
+        // The closest games go on a shelf you can swipe; the rest stay in their league.
+        const top = shelf.length > 2 ? take(shelf.slice(0, 10)) : [];
+        if (top.length) body.push(html`<section class="wide" data-key="shelf"><h2 class="sec"><button type="button" data-act="filter" data-v="live">Live now${icon.next}</button><span class="soft">${live.length} on</span></h2><div class="shelf">${top.map((g) => row(g, { league: true, card: true }))}</div></section>`);
+        for (const { l, games } of per) {
+          const rest = sortGames(left(games)); if (!rest.length) continue;
+          const cap = l.college ? 8 : 16, open = expanded.has(l.key) || rest.length <= cap + 2;
+          body.push(panel(l.name, html`${(open ? rest : sortGames([...rest].sort((a, b) => ORDER[a.state] - ORDER[b.state] || best(a) - best(b)).slice(0, cap))).map((g) => row(g))}${rest.length > cap + 2 ? html`<button type="button" class="more" data-key="more-${l.key}" data-act="more" data-v="${l.key}">${open ? "Show fewer" : `Show all ${rest.length} games`}</button>` : ""}`, { key: l.key, href: `#/tables/${l.key}` }));
+        }
       }
     } else {
-      const l = byKey[filter], list = sortGames(gamesFor(filter));
-      const yours = list.filter(mine), rest = list.filter((g) => !mine(g));
-      if (list.length) body.push(panel(l.name, [...yours, ...rest].map((g) => row(g, { rows: 12 })), { key: filter }));
+      const l = byKey[filter], list = sortGames(gamesFor(filter)), hot = list.filter((g) => isCard(g) && mine(g)), rest = [...list.filter((g) => mine(g) && !isCard(g)), ...list.filter((g) => !mine(g))];
+      if (hot.length) body.push(html`<div class="wide" data-key="hot">${cards(hot)}</div>`);
+      if (rest.length) body.push(panel(l.name, rest.map((g) => row(g, { rows: 12 })), { key: filter, href: `#/tables/${filter}`, cls: "wide flow" }));
     }
+    let view = body;
     if (!body.length) {
       const what = filter === "live" ? "Nothing is being played right now" : filter === "all" ? "No games on this day" : `No ${byKey[filter].name} games on this day`;
-      body = waiting ? loading(6) : bad.length ? empty(bad.length === per.length ? "Scores didn't load" : "Some scores didn't load", "Check your connection, then try again.", html`<button type="button" class="btn" data-act="retry">Try again</button>`)
+      view = waiting ? loading(6) : bad.length ? empty(bad.length === per.length ? "Scores didn't load" : "Some scores didn't load", "Check your connection, then try again.", html`<button type="button" class="btn" data-act="retry">Try again</button>`)
         : empty(what, filter === "live" ? "Games show up here the moment they start." : "Pick another day above.");
     }
+    const menu = leagueMenu([[["all", "All leagues", "All"], ["live", `Live now${live.length ? ` (${live.length})` : ""}`, "Live"]], leagues.map((l) => [l.key, l.name, l.label])], filter, "filter");
     return html`
-      <header class="top" data-key="top">
-        <h1>${dayLong(fromYmd(day))}</h1>
-        <div class="top-act"><a class="ib" href="#~search" aria-label="Search teams and players">${icon.search}</a><a class="ib" href="#~settings" aria-label="Settings">${icon.gear}</a></div>
-      </header>
-      <div class="days" data-key="days" data-center="${day}">
-        ${days.map((d) => html`<button type="button" class="day" data-key="d-${d}" data-act="day" data-v="${d}" aria-pressed="${d === day ? "true" : "false"}"><span>${d === today ? "Today" : weekday(fromYmd(d))}</span><b>${fromYmd(d).getDate()}</b></button>`)}
-        <label class="day pick" data-key="pick">${icon.cal}<span class="vh">Pick a date</span><input type="date" data-date value="${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}"></label>
-      </div>
-      <div class="filters" data-key="filters" role="group" aria-label="Show">
-        ${[["all", "All"], ["live", live.length ? `Live ${live.length}` : "Live"], ...leagues.map((l) => [l.key, l.label])].map(([k, t]) => { const p = per.find((x) => x.l.key === k); return html`<button type="button" data-act="filter" data-v="${k}" data-key="f-${k}" aria-pressed="${k === filter ? "true" : "false"}" class="${p && p.s && !p.games.some((g) => onDay(g, day)) ? "quiet" : ""}">${k === "live" && live.length ? html`<span class="lamp"></span>` : ""}${t}</button>`; })}
+      ${topBar("Scores", menu, html`<a class="ib" href="#~settings" aria-label="Settings">${icon.gear}</a>`)}
+      <div class="dayrow" data-key="dayrow"><div class="days" data-center="${day}">
+        ${days.map((d) => html`<button type="button" class="day" data-key="d-${d}" data-act="day" data-v="${d}" aria-label="${dayLong(fromYmd(d))}" aria-pressed="${d === day ? "true" : "false"}">${/day$|^Tomorrow$/.test(relDay(d, today)) ? relDay(d, today) : `${weekday(fromYmd(d))} ${fromYmd(d).getDate()}`}</button>`)}</div>
+        <label class="day pick">${icon.cal}<span class="vh">Pick a date</span><input type="date" data-date value="${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}"></label>
       </div>
       ${bad.length && bad.length < per.length ? html`<p class="stale" data-key="stale">${bad.map((b) => b.l.label).join(", ")} didn't refresh. Trying again shortly.</p>` : ""}
-      ${!prefs.follows.length && filter === "all" ? html`<a class="hint" data-key="hint" href="#~search"><b>Pick your teams</b><span>Their games go to the top of this page.</span></a>` : ""}
-      <div class="board" data-key="body">${body}</div>
+      ${!prefs.follows.length && filter === "all" ? html`<a class="hint" data-key="hint" href="#~search"><span><b>Pick your teams</b>Their games go to the top, and the app takes their color.</span>${icon.next}</a>` : ""}
+      <div class="board" data-key="body">${view}</div>
       ${updated ? html`<p class="foot" data-key="foot">Updated ${clockTime(updated)}</p>` : ""}`;
   },
 };

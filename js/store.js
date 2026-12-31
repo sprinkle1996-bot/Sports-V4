@@ -2,7 +2,7 @@
 import { LEAGUES, byKey, byPath } from "./leagues.js";
 
 const KEY = "sportsV4";
-const defaults = () => ({ theme: "auto", hideScores: false, showLine: true, follows: [], leagues: LEAGUES.map((l) => ({ key: l.key, on: l.on })) });
+const defaults = () => ({ look: 5, theme: "night", hideScores: false, showLine: true, follows: [], leagues: LEAGUES.map((l) => ({ key: l.key, on: l.on })) });
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 
@@ -27,6 +27,7 @@ function load() {
   const saved = read(KEY);
   if (!saved) return fromV3(defaults());
   const s = { ...defaults(), ...saved };
+  if (saved.look !== 5) { s.look = 5; s.theme = "night"; } // the redesign starts everyone on the dark look
   s.follows = (Array.isArray(s.follows) ? s.follows : []).filter((f) => byKey[f?.lg] && f.id);
   s.leagues = (Array.isArray(s.leagues) ? s.leagues : []).filter((l) => byKey[l?.key]);
   for (const l of LEAGUES) if (!s.leagues.some((x) => x.key === l.key)) s.leagues.push({ key: l.key, on: l.on });
@@ -49,6 +50,12 @@ export function toggleFollow(item) {
   const has = isFollowed(item.lg, id);
   save({ follows: has ? prefs.follows.filter((f) => !(f.lg === item.lg && f.id === id)) : [...prefs.follows, { ...item, id }] });
   return !has;
+}
+
+// Remember a followed team's colours the first time a feed mentions them.
+export function learnColor(lg, t) {
+  const f = prefs.follows.find((x) => x.lg === lg && x.id === t.id);
+  if (f && t.color && (f.color !== t.color || f.alt !== t.alt)) { f.color = t.color; f.alt = t.alt; save(); }
 }
 
 /* ---- last board, for an instant first paint ---- */

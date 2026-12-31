@@ -1,5 +1,5 @@
 // Routing, refresh timing and input. Views live in js/views.
-import { patch, html } from "./util.js";
+import { patch, html, deep } from "./util.js";
 import { prefs, onPrefs, toggleFollow } from "./store.js";
 import { icon } from "./parts.js";
 import { boardView, pickBoard } from "./views/board.js";
@@ -22,31 +22,46 @@ function look() {
 look();
 dark.addEventListener("change", () => { look(); drawAll(); });
 
+// The app wears the colours of what's on screen: the league you picked, or
+// your first team when you're looking at everything.
+const HOUSE = "#0f4a5e";
+function tint() {
+  const lg = BASE[base].tint?.(), team = prefs.follows.find((f) => f.color);
+  const c = lg ? `#${lg}` : team ? deep(team.color) : HOUSE;
+  document.documentElement.style.setProperty("--tint", c);
+  const [a, b] = detail?.wash || [c, c];
+  pane.style.setProperty("--wa", a); pane.style.setProperty("--wb", b);
+  if (detail?.look) pane.dataset.look = detail.look; else delete pane.dataset.look;
+}
+
 /* ---- drawing ---- */
 let base = "board", detail = null, trail = [], scrolls = new Map();
 let mainQueued = false;
 function drawMain() {
   if (mainQueued) return; mainQueued = true;
-  requestAnimationFrame(() => { mainQueued = false; patch(main, BASE[base].render()); centre(); });
+  requestAnimationFrame(() => { mainQueued = false; patch(main, BASE[base].render()); centre(); tint(); });
 }
 function drawPane() {
   if (!detail) return;
-  patch(paneBody, detail.render());
+  patch(paneBody, detail.render()); tint();
   $("#pane-title").textContent = detail.title;
+  patch($("#pane-score"), detail.bar?.() || "");
   for (const b of paneBody.querySelectorAll('.tabs [aria-pressed="true"]')) { const s = b.parentElement, x = b.offsetLeft - s.offsetLeft; if (x + b.offsetWidth > s.scrollLeft + s.clientWidth || x < s.scrollLeft) s.scrollLeft = x - 20; }
 }
 const drawAll = () => { drawMain(); drawPane(); };
 onPrefs(() => { look(); drawAll(); });
 
-// Keep the chosen day and league in view in their strips.
+// Keep the chosen day in the middle of its strip.
 let centred = "";
 function centre() {
-  const key = `${base}|${main.querySelector("[data-center]")?.dataset.center || ""}|${main.querySelector('.filters [aria-pressed="true"]')?.dataset.v || ""}`;
+  const key = `${base}|${main.querySelector("[data-center]")?.dataset.center || ""}`;
   if (key === centred) return; centred = key;
-  for (const b of main.querySelectorAll('.days [aria-pressed="true"], .filters [aria-pressed="true"]')) {
+  for (const b of main.querySelectorAll('.days [aria-pressed="true"]')) {
     const s = b.parentElement; s.scrollLeft = b.offsetLeft - s.offsetLeft - (s.clientWidth - b.offsetWidth) / 2;
   }
 }
+
+addEventListener("resize", () => { centred = ""; centre(); });
 
 /* ---- loading and refreshing ---- */
 let baseAt = 0, detailAt = 0, baseBusy = false, detailBusy = false;
@@ -77,30 +92,30 @@ function route() {
     const [name, ...parts] = h.slice(1).split("/");
     if (!DETAIL[name]) return void location.replace("#/board");
     if (detail?.hash === h) return;
-    if (detail) scrolls.set(detail.hash, pane.scrollTop);
+    if (detail) { scrolls.set(detail.hash, pane.scrollTop); detail.close?.(); }
     const v = DETAIL[name](name === "story" ? parts : parts.map(decodeURIComponent), { update: () => { if (detail === v) drawPane(); } });
     v.hash = h; detail = v; detailBusy = false;
     paneBody.replaceChildren();
-    document.documentElement.classList.add("has-pane"); pane.hidden = false;
+    document.documentElement.classList.add("has-pane"); pane.hidden = false; pane.classList.remove("rolled");
     drawPane(); pane.scrollTop = 0;
     if (v.focus) paneBody.querySelector(v.focus)?.focus(); else pane.focus({ preventScroll: true });
     loadDetail().then(() => { if (detail === v && scrolls.has(h)) { pane.scrollTop = scrolls.get(h); scrolls.delete(h); } });
     if (!main.childElementCount) { drawNav(); drawMain(); loadBase(); }
     return;
   }
-  if (detail) { detail = null; pane.hidden = true; document.documentElement.classList.remove("has-pane"); paneBody.replaceChildren(); }
+  if (detail) { detail.close?.(); detail = null; pane.hidden = true; document.documentElement.classList.remove("has-pane"); paneBody.replaceChildren(); }
   const [name = "board", arg] = h.replace(/^\//, "").split("/");
   const next = BASE[name] ? name : "board";
   if (arg) { if (next === "tables") pickLeague(arg); if (next === "board") pickBoard({ f: arg }); }
   const changed = next !== base || !main.childElementCount;
   if (changed) { scrolls.set(`base-${base}`, scrollY); base = next; main.replaceChildren(); patch(main, BASE[base].render()); centred = ""; centre(); scrollTo(0, scrolls.get(`base-${base}`) || 0); loadBase(); }
-  drawNav(); document.title = `${BASE[base].title} | Sports`;
+  drawNav(); tint(); document.title = `${BASE[base].title} | Sports`;
 }
 addEventListener("hashchange", route);
 function goBack() { if (trail.length > 1) history.back(); else location.replace(`#/${base}`); }
 
-const NAV = [["board", "Board", icon.board], ["tables", "Tables", icon.tables], ["news", "News", icon.news], ["teams", "Teams", icon.teams]];
-const drawNav = () => patch(nav, html`${NAV.map(([k, t, i]) => html`<a href="#/${k}" data-nav="${k}" ${k === base ? "aria-current=page" : ""}>${i}<span>${t}</span></a>`)}`);
+const NAV = [["board", "Scores", icon.board], ["tables", "Standings", icon.tables], ["news", "News", icon.news], ["teams", "Teams", icon.teams]];
+const drawNav = () => patch(nav, html`<div class="bar">${NAV.map(([k, t, i]) => html`<a href="#/${k}" data-nav="${k}" ${k === base ? "aria-current=page" : ""}>${i}<span>${t}</span></a>`)}</div><a class="find" href="#~search" aria-label="Search teams and players">${icon.search}</a>`);
 
 /* ---- input ---- */
 document.addEventListener("click", (e) => {
@@ -116,8 +131,12 @@ document.addEventListener("click", (e) => {
   if (act === "retry") return inPane ? loadDetail(true) : loadBase(true);
   if (inPane ? detail?.act?.(act, v) : BASE[base].act?.(act, v)) { if (!inPane) { drawMain(); if (act !== "more") loadBase(base !== "board"); } }
 });
-document.addEventListener("input", (e) => { if (e.target.matches("[data-q]")) detail?.input?.(e.target.value); });
+document.addEventListener("input", (e) => {
+  if (e.target.matches("[data-q]")) detail?.input?.(e.target.value);
+  else if (e.target.matches("[data-scrub]")) detail?.scrub?.(+e.target.value);
+});
 document.addEventListener("change", (e) => {
+  if (e.target.matches("[data-pick]")) { BASE[base].act(e.target.dataset.pick, e.target.value); drawMain(); loadBase(base !== "board"); scrollTo(0, 0); }
   if (e.target.matches("[data-date]") && e.target.value) { pickBoard({ d: e.target.value.replace(/-/g, "") }); drawMain(); loadBase(); }
 });
 document.addEventListener("keydown", (e) => {
@@ -148,6 +167,9 @@ const move = (e) => {
 document.addEventListener("pointerdown", (e) => { const b = e.target.closest?.("[data-wp] svg"); if (b) { scrub = b.closest("[data-wp]"); move(e); } });
 document.addEventListener("pointermove", (e) => { if (!scrub && e.pointerType === "mouse") { const b = e.target.closest?.("[data-wp] svg"); if (b) { scrub = b.closest("[data-wp]"); move(e); scrub = null; } } else move(e); });
 for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, () => { scrub = null; });
+
+// Swap the big scoreboard for the small one in the bar as the page scrolls.
+pane.addEventListener("scroll", () => pane.classList.toggle("rolled", pane.scrollTop > 150), { passive: true });
 
 // Home Screen apps on iPhone have no back swipe, so the page adds one.
 if (navigator.standalone) {

@@ -3,8 +3,8 @@
 // the next open without changing any version number.
 const CACHE = "sports-v4-shell";
 const SHELL = ["./", "css/app.css", "manifest.json", "icons/icon.svg", "icons/icon-180.png",
-  ...["app", "api", "clean", "draw", "leagues", "parts", "store", "util", "watch", "views/board", "views/game", "views/news", "views/tables", "views/teams"].map((f) => `js/${f}.js`),
-  ...["BarlowSemiCondensed-Regular", "BarlowSemiCondensed-Medium", "BarlowSemiCondensed-SemiBold", "BarlowCondensed-SemiBold", "BarlowCondensed-Bold"].map((f) => `fonts/${f}.woff2`)];
+  ...["app", "api", "clean", "draw", "leagues", "parts", "store", "tracks", "util", "watch", "views/board", "views/game", "views/live", "views/news", "views/tables", "views/teams"].map((f) => `js/${f}.js`),
+  ...["BarlowCondensed-SemiBold", "BarlowCondensed-Bold"].map((f) => `fonts/${f}.woff2`)];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("sports-v4-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

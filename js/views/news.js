@@ -5,7 +5,7 @@ import { news, espnNews, mergeNews, story, small, stories } from "../api.js";
 import { byKey } from "../leagues.js";
 import { activeLeagues, prefs } from "../store.js";
 import { cleanStory, plainText } from "../clean.js";
-import { empty, loading, failed } from "../parts.js";
+import { empty, loading, failed, leagueMenu, topBar } from "../parts.js";
 
 let pick = prefs.follows.length ? "yours" : "";
 const got = new Map();
@@ -18,6 +18,7 @@ export const storyRow = (s, lead = false) => html`
 
 export const newsView = {
   title: "News",
+  tint: () => byKey[now()]?.tint || "",
   every: () => 300000,
   async load(force, paint) {
     const k = now();
@@ -35,10 +36,9 @@ export const newsView = {
   act(name, v) { if (name !== "nl") return false; pick = v; return true; },
   render() {
     const k = now(), r = got.get(k), items = r?.v || [];
-    const list = [...(prefs.follows.some((f) => f.kind !== "player") ? [["yours", "Your teams"]] : []), ...activeLeagues().map((l) => [l.key, l.label])];
+    const groups = [prefs.follows.some((f) => f.kind !== "player") ? [["yours", "Your teams", "Yours"]] : [], activeLeagues().map((l) => [l.key, l.name, l.label])];
     return html`
-      <header class="top" data-key="top"><h1>${k === "yours" ? "Your teams" : byKey[k].name}</h1></header>
-      <div class="filters" data-key="filters" role="group" aria-label="League">${list.map(([v, t]) => html`<button type="button" data-act="nl" data-v="${v}" data-key="n-${v}" aria-pressed="${v === k ? "true" : "false"}">${t}</button>`)}</div>
+      ${topBar("News", leagueMenu(groups, k, "nl"))}
       <div class="news" data-key="nb-${k}">${!r ? loading(5) : r.err ? failed("News") : items.length ? items.slice(0, 40).map((s, i) => storyRow(s, i === 0)) : empty("No stories right now", "Try another league.")}</div>`;
   },
 };
