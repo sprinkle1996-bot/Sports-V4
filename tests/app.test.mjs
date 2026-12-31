@@ -14,7 +14,7 @@ const event = (o = {}) => ({ id: "1", date: "2026-12-31T01:00Z", competitions: [
   { homeAway: "home", score: "20", team: { id: "1", name: "Bears" } }, { homeAway: "away", score: "17", team: { id: "2", name: "Lions" } }], ...o }] });
 
 test("betting promos are dropped", () => {
-  for (const title of ["DraftKings promo code: Bet $5, get $200", "NFL Week 17 best bets", "Lions vs. Bears odds, picks, line, prediction", "FanDuel offers bonus bets for bowl season", "Top player props for Thursday", "How to bet the Rose Bowl", "Kalshi promo code for New Year's Eve"])
+  for (const title of ["DraftKings promo code: Bet $5, get $200", "NFL Week 17 best bets", "Lions vs. Bears odds, picks, line, prediction", "FanDuel offers bonus bets for bowl season", "Top player props for Thursday", "How to bet the Rose Bowl", "Georgia vs. BYU prediction, pick, odds, spread: Bulldogs draw Cougars", "Kalshi promo code for New Year's Eve"])
     assert.equal(isPromo({ title }), true, title);
 });
 test("real news is kept, including news about gambling", () => {
@@ -41,6 +41,10 @@ test("the sports day ends at 4 a.m.", () => {
 test("a one-score game late is flagged, an early one isn't", () => {
   const g = toGame(event(), "nfl"); assert.equal(g.tight, true); assert.equal(g.home.name, "Bears");
   assert.equal(isTight({ ...g, period: 2 }), false); assert.equal(isTight({ ...g, home: { ...g.home, score: "40" } }), false);
+});
+test("hockey's clock counts down", () => {
+  const g = (clock, period = 3) => isTight({ sport: "hockey", lg: "nhl", state: "in", period, clock, home: { score: "2" }, away: { score: "2" } });
+  assert.equal(g("9:24"), true); assert.equal(g("20:00"), false); assert.equal(g("3:00", 1), false); assert.equal(g("4:00", 4), true);
 });
 test("the sportsbook in ESPN's data never reaches a game", () => {
   const g = toGame(event({ odds: [{ provider: { name: "DraftKings" }, link: { href: "https://sportsbook.draftkings.com" } }] }), "nfl");

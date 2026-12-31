@@ -143,7 +143,7 @@ export function searchPage(_, ctx) {
     render() {
       const list = res ? [...res].sort((a, b) => Number(a.kind === "player") - Number(b.kind === "player")) : [];
       return html`<label class="searchbar live">${icon.search}<span class="vh">Team or player</span><input data-q type="search" placeholder="Team or player" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
-        <div data-key="res">${err ? failed("Search") : list.length ? html`<ul class="results">${list.map((r) => html`<li data-key="${r.lg}-${r.id}-${r.kind}"><a href="#~${r.kind}/${r.lg}/${r.id}">${r.kind === "team" ? logo(r, { w: 36 }) : face(r.id, r.lg, 36)}<span><b>${r.name}</b><span class="soft">${byKey[r.lg].name}</span></span></a>${r.kind === "team" || byKey[r.lg].kind === "field" ? followBtn({ lg: r.lg, id: r.id, name: r.name, abbr: r.abbr, logo: r.logo, kind: r.kind }) : ""}</li>`)}</ul>`
+        <div data-key="res">${err ? failed("Search") : list.length ? html`<ul class="results">${list.map((r) => html`<li data-key="${r.lg}-${r.id}-${r.kind}"><a href="#~${r.kind}/${r.lg}/${r.id}">${r.kind === "team" ? logo(r, { w: 36 }) : face(r.id, r.lg, 36)}<span><b>${r.name}</b><span class="soft">${[byKey[r.lg].name, r.team].filter(Boolean).join(", ")}</span></span></a>${r.kind === "team" || byKey[r.lg].kind === "field" ? followBtn({ lg: r.lg, id: r.id, name: r.name, abbr: r.abbr, logo: r.logo, kind: r.kind }) : ""}</li>`)}</ul>`
           : res && !busy ? empty(`No match for "${q}"`, "Try a city, school or last name.") : busy ? loading(4) : html`<p class="soft pad">Search every league in the app. College teams appear once per sport.</p>`}</div>`;
     },
   };

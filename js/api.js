@@ -85,7 +85,7 @@ export function isTight(g) {
   switch (g.sport) {
     case "football": return diff <= 8 && (p > 4 || (p === 4 && left <= 600));
     case "basketball": { const last = g.lg === "cbb" ? 2 : 4; return diff <= 6 && (p > last || (p === last && left <= 360)); }
-    case "hockey": return diff <= 1 && (p > 3 || (p === 3 && left >= 600));
+    case "hockey": return diff <= 1 && (p > 3 || (p === 3 && left <= 600));
     case "soccer": return diff <= 1 && parseInt(g.clock, 10) >= 75;
     case "baseball": return diff <= 2 && p >= 8;
     default: return false;
@@ -288,8 +288,11 @@ export async function player(lgKey, id) {
 }
 
 export async function search(q) {
-  const d = await getJson(`${WEB}/common/v3/search?region=us&lang=en&query=${encodeURIComponent(q)}&limit=30&mode=prefix`, { ttl: 600000 });
-  const list = Array.isArray(d.items) ? d.items : (d.results || []).flatMap((r) => r.contents || r.items || []);
+  // ESPN only searches players when asked for them by type.
+  const ask = (type) => getJson(`${WEB}/common/v3/search?region=us&lang=en&query=${encodeURIComponent(q)}&limit=15&type=${type}${type === "team" ? "&mode=prefix" : ""}`, { ttl: 600000 });
+  const got = await Promise.allSettled([ask("team"), ask("player")]);
+  if (got.every((r) => r.status === "rejected")) throw got[0].reason;
+  const list = got.flatMap((r) => r.value?.items || []);
   const seen = new Set(), out = [];
   for (const i of list) {
     const lg = byPath[`${i.sport}/${i.league || i.defaultLeagueSlug}`] || byPath[`${i.sport}/${i.defaultLeagueSlug}`];
@@ -297,7 +300,7 @@ export async function search(q) {
     const k = `${lg?.key}:${kind}:${i.id}`;
     if (!lg || !kind || !i.id || seen.has(k)) continue;
     seen.add(k);
-    out.push({ lg: lg.key, kind, id: String(i.id), name: i.displayName || i.name, logo: kind === "team" ? logoOf(i) : safeUrl(i.headshot?.href || i.images?.[0]?.url || ""), abbr: i.abbreviation || "" });
+    out.push({ lg: lg.key, kind, id: String(i.id), name: i.displayName || i.name, logo: kind === "team" ? logoOf(i) : safeUrl(i.headshot?.href || i.images?.[0]?.url || ""), abbr: i.abbreviation || "", team: kind === "player" ? String(i.label || "").split(" - ")[1] || "" : "" });
   }
   return out;
 }
