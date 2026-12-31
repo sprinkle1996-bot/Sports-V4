@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" data-look="night">
+<head>
+  <meta charset="utf-8">
+  <!-- The no-ads rule, enforced by the browser: only this site's own scripts
+       may run, nothing may be framed, and data comes from three hosts. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; media-src https:; connect-src 'self' https://site.api.espn.com https://site.web.api.espn.com https://content.core.api.espn.com https://sportshub-news.sprinkle1996.workers.dev; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1d4b39">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sports">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Live scores, standings and news for every league you follow, with no ads.">
+  <title>Sports</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="preload" href="fonts/BarlowSemiCondensed-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/BarlowCondensed-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <nav id="nav" aria-label="Main"></nav>
+  <div id="shell">
+    <main id="main"></main>
+    <aside id="pane" hidden tabindex="-1" aria-label="Details">
+      <div class="pane-bar"><button type="button" class="ib" data-back aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg></button><span id="pane-title"></span></div>
+      <div id="pane-body"></div>
+    </aside>
+  </div>
+  <noscript>Sports needs JavaScript to load scores.</noscript>
+</body>
+</html>

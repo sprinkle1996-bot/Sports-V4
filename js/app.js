@@ -1,0 +1,159 @@
+// Routing, refresh timing and input. Views live in js/views.
+import { patch, html } from "./util.js";
+import { prefs, onPrefs, toggleFollow } from "./store.js";
+import { icon } from "./parts.js";
+import { boardView, pickBoard } from "./views/board.js";
+import { tablesView, pickLeague } from "./views/tables.js";
+import { newsView, reader } from "./views/news.js";
+import { teamsView, teamPage, playerPage, eventPage, searchPage, settingsPage } from "./views/teams.js";
+import { game } from "./views/game.js";
+
+const BASE = { board: boardView, tables: tablesView, news: newsView, teams: teamsView };
+const DETAIL = { game, team: teamPage, player: playerPage, event: eventPage, story: reader, search: searchPage, settings: settingsPage };
+const $ = (s) => document.querySelector(s);
+const main = $("#main"), pane = $("#pane"), paneBody = $("#pane-body"), nav = $("#nav");
+
+/* ---- look ---- */
+const dark = matchMedia("(prefers-color-scheme: dark)");
+function look() {
+  const night = prefs.theme === "night" || (prefs.theme === "auto" && dark.matches);
+  document.documentElement.dataset.look = night ? "night" : "day";
+}
+look();
+dark.addEventListener("change", () => { look(); drawAll(); });
+
+/* ---- drawing ---- */
+let base = "board", detail = null, trail = [], scrolls = new Map();
+let mainQueued = false;
+function drawMain() {
+  if (mainQueued) return; mainQueued = true;
+  requestAnimationFrame(() => { mainQueued = false; patch(main, BASE[base].render()); centre(); });
+}
+function drawPane() {
+  if (!detail) return;
+  patch(paneBody, detail.render());
+  $("#pane-title").textContent = detail.title;
+  for (const b of paneBody.querySelectorAll('.tabs [aria-pressed="true"]')) { const s = b.parentElement, x = b.offsetLeft - s.offsetLeft; if (x + b.offsetWidth > s.scrollLeft + s.clientWidth || x < s.scrollLeft) s.scrollLeft = x - 20; }
+}
+const drawAll = () => { drawMain(); drawPane(); };
+onPrefs(() => { look(); drawAll(); });
+
+// Keep the chosen day and league in view in their strips.
+let centred = "";
+function centre() {
+  const key = `${base}|${main.querySelector("[data-center]")?.dataset.center || ""}|${main.querySelector('.filters [aria-pressed="true"]')?.dataset.v || ""}`;
+  if (key === centred) return; centred = key;
+  for (const b of main.querySelectorAll('.days [aria-pressed="true"], .filters [aria-pressed="true"]')) {
+    const s = b.parentElement; s.scrollLeft = b.offsetLeft - s.offsetLeft - (s.clientWidth - b.offsetWidth) / 2;
+  }
+}
+
+/* ---- loading and refreshing ---- */
+let baseAt = 0, detailAt = 0, baseBusy = false, detailBusy = false;
+async function loadBase(force = false) {
+  if (baseBusy && !force) return;
+  baseBusy = true; const v = BASE[base];
+  try { await v.load(force, () => { if (BASE[base] === v) drawMain(); }); } finally { baseBusy = false; baseAt = Date.now(); if (BASE[base] === v) drawMain(); }
+}
+async function loadDetail(force = false) {
+  const v = detail; if (!v || (detailBusy && !force)) return;
+  detailBusy = true;
+  try { await v.load(force); } finally { detailBusy = false; detailAt = Date.now(); if (detail === v) drawPane(); }
+}
+setInterval(() => {
+  if (document.hidden) return;
+  if (Date.now() - baseAt >= BASE[base].every()) loadBase();
+  const e = detail?.every(); if (e && Date.now() - detailAt >= e) loadDetail();
+}, 1000);
+const wake = () => { if (!document.hidden && Date.now() - Math.max(baseAt, 0) > 4000) { loadBase(); loadDetail(); } };
+document.addEventListener("visibilitychange", wake);
+addEventListener("online", wake);
+
+/* ---- routes ----  #/tables/nfl is a page, #~game/nfl/123 opens beside it */
+function route() {
+  const h = location.hash.slice(1);
+  if (trail.length > 1 && trail[trail.length - 2] === h) trail.pop(); else if (trail[trail.length - 1] !== h) trail.push(h);
+  if (h.startsWith("~")) {
+    const [name, ...parts] = h.slice(1).split("/");
+    if (!DETAIL[name]) return void location.replace("#/board");
+    if (detail?.hash === h) return;
+    if (detail) scrolls.set(detail.hash, pane.scrollTop);
+    const v = DETAIL[name](name === "story" ? parts : parts.map(decodeURIComponent), { update: () => { if (detail === v) drawPane(); } });
+    v.hash = h; detail = v; detailBusy = false;
+    paneBody.replaceChildren();
+    document.documentElement.classList.add("has-pane"); pane.hidden = false;
+    drawPane(); pane.scrollTop = 0;
+    if (v.focus) paneBody.querySelector(v.focus)?.focus(); else pane.focus({ preventScroll: true });
+    loadDetail().then(() => { if (detail === v && scrolls.has(h)) { pane.scrollTop = scrolls.get(h); scrolls.delete(h); } });
+    if (!main.childElementCount) { drawNav(); drawMain(); loadBase(); }
+    return;
+  }
+  if (detail) { detail = null; pane.hidden = true; document.documentElement.classList.remove("has-pane"); paneBody.replaceChildren(); }
+  const [name = "board", arg] = h.replace(/^\//, "").split("/");
+  const next = BASE[name] ? name : "board";
+  if (arg) { if (next === "tables") pickLeague(arg); if (next === "board") pickBoard({ f: arg }); }
+  const changed = next !== base || !main.childElementCount;
+  if (changed) { scrolls.set(`base-${base}`, scrollY); base = next; main.replaceChildren(); patch(main, BASE[base].render()); centred = ""; centre(); scrollTo(0, scrolls.get(`base-${base}`) || 0); loadBase(); }
+  drawNav(); document.title = `${BASE[base].title} | Sports`;
+}
+addEventListener("hashchange", route);
+function goBack() { if (trail.length > 1) history.back(); else location.replace(`#/${base}`); }
+
+const NAV = [["board", "Board", icon.board], ["tables", "Tables", icon.tables], ["news", "News", icon.news], ["teams", "Teams", icon.teams]];
+const drawNav = () => patch(nav, html`${NAV.map(([k, t, i]) => html`<a href="#/${k}" data-nav="${k}" ${k === base ? "aria-current=page" : ""}>${i}<span>${t}</span></a>`)}`);
+
+/* ---- input ---- */
+document.addEventListener("click", (e) => {
+  const n = e.target.closest("[data-nav]");
+  if (n && n.dataset.nav === base && !detail) { e.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); loadBase(true); return; }
+  if (e.target.closest("[data-dead]")) return e.preventDefault();
+  if (e.target.closest("[data-back]")) return goBack();
+  const b = e.target.closest("[data-act]");
+  if (!b || b.disabled) return;
+  const { act, v, item } = b.dataset;
+  if (act === "follow") { toggleFollow(JSON.parse(item)); if (base === "teams") loadBase(true); return; }
+  const inPane = pane.contains(b);
+  if (act === "retry") return inPane ? loadDetail(true) : loadBase(true);
+  if (inPane ? detail?.act?.(act, v) : BASE[base].act?.(act, v)) { if (!inPane) { drawMain(); if (act !== "more") loadBase(base !== "board"); } }
+});
+document.addEventListener("input", (e) => { if (e.target.matches("[data-q]")) detail?.input?.(e.target.value); });
+document.addEventListener("change", (e) => {
+  if (e.target.matches("[data-date]") && e.target.value) { pickBoard({ d: e.target.value.replace(/-/g, "") }); drawMain(); loadBase(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && detail) return goBack();
+  if (e.key === "/" && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { e.preventDefault(); location.hash = "~search"; }
+});
+
+// Pictures that fail: try the regular logo, then fall back to letters.
+document.addEventListener("error", (e) => {
+  const im = e.target; if (im.tagName !== "IMG") return;
+  if (im.dataset.altSrc) { const u = im.dataset.altSrc; im.dataset.altSrc = ""; im.src = u; return; }
+  if (im.classList.contains("logo")) { im.classList.add("gone"); im.alt = im.dataset.abbr || ""; } else im.classList.add("gone");
+}, true);
+
+/* ---- replaying the win-probability chart ---- */
+let scrub = null;
+const move = (e) => {
+  const box = scrub, pts = detail?.wp; if (!box || !pts?.length) return;
+  const r = box.querySelector("svg").getBoundingClientRect();
+  const i = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (pts.length - 1)), p = pts[i];
+  const [hn, an] = [...box.querySelectorAll(".wp-names span")].map((s) => s.textContent.replace(" winning", ""));
+  box.querySelector("[data-wp-cur]").setAttribute("d", `M${(i / (pts.length - 1)) * 600} 0V150`);
+  box.querySelector("[data-wp-pct]").textContent = `${p.p >= 0.5 ? hn : an} ${Math.round((p.p >= 0.5 ? p.p : 1 - p.p) * 100)}%`;
+  box.querySelector("[data-wp-when]").textContent = [p.score ? `${an} ${p.score[0]}, ${hn} ${p.score[1]}` : "", p.when, p.clock].filter(Boolean).join(", ");
+  box.querySelector("[data-wp-play]").textContent = p.text;
+};
+document.addEventListener("pointerdown", (e) => { const b = e.target.closest?.("[data-wp] svg"); if (b) { scrub = b.closest("[data-wp]"); move(e); } });
+document.addEventListener("pointermove", (e) => { if (!scrub && e.pointerType === "mouse") { const b = e.target.closest?.("[data-wp] svg"); if (b) { scrub = b.closest("[data-wp]"); move(e); scrub = null; } } else move(e); });
+for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, () => { scrub = null; });
+
+// Home Screen apps on iPhone have no back swipe, so the page adds one.
+if (navigator.standalone) {
+  let x0 = null, y0 = 0;
+  pane.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX < 26 ? t.clientX : null; y0 = t.clientY; }, { passive: true });
+  pane.addEventListener("touchend", (e) => { if (x0 === null) return; const t = e.changedTouches[0]; if (t.clientX - x0 > 80 && Math.abs(t.clientY - y0) < 60) goBack(); x0 = null; }, { passive: true });
+}
+
+route();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});

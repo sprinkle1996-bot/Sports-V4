@@ -1,0 +1,84 @@
+// Run with: node --test
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { isPromo, isFiller, plainName } from "../js/clean.js";
+import { html, raw, safeUrl, sportsToday, addDays, teamInk, contrast } from "../js/util.js";
+import { toGame, isTight, toTable, toField, groupRounds, mergeNews } from "../js/api.js";
+import { byKey, LEAGUES } from "../js/leagues.js";
+import { watchLink } from "../js/watch.js";
+
+const root = new URL("../", import.meta.url);
+const file = (p) => readFileSync(new URL(p, root), "utf8");
+const event = (o = {}) => ({ id: "1", date: "2026-12-31T01:00Z", competitions: [{ status: { period: 4, displayClock: "2:00", type: { state: "in", shortDetail: "2:00 - 4th" } }, competitors: [
+  { homeAway: "home", score: "20", team: { id: "1", name: "Bears" } }, { homeAway: "away", score: "17", team: { id: "2", name: "Lions" } }], ...o }] });
+
+test("betting promos are dropped", () => {
+  for (const title of ["DraftKings promo code: Bet $5, get $200", "NFL Week 17 best bets", "Lions vs. Bears odds, picks, line, prediction", "FanDuel offers bonus bets for bowl season", "Top player props for Thursday", "How to bet the Rose Bowl", "Kalshi promo code for New Year's Eve"])
+    assert.equal(isPromo({ title }), true, title);
+});
+test("real news is kept, including news about gambling", () => {
+  for (const title of ["Lions hold off Giants", "NBA suspends guard after betting investigation", "Player charged in gambling probe", "DraftKings sued over data breach", "Best of the bowl season", "Coach parlayed a hot start into an extension", "Alabama picks a new coach"])
+    assert.equal(isPromo({ title }), false, title);
+});
+test("sales lines inside a story are removed", () => {
+  for (const t of ["Subscribe to our newsletter", "ADVERTISEMENT", "Sign up for the morning email", "New FanDuel users get $200 in bonus bets", ""]) assert.equal(isFiller(t), true, t);
+  assert.equal(isFiller("Goff finished 24 of 32 for 275 yards and a touchdown."), false);
+});
+test("sponsors come off event names", () => {
+  const cases = { "Las Vegas Bowl Presented by AWM": "Las Vegas Bowl", "Old El Paso Sun Bowl": "Sun Bowl", "Kinder's Texas Bowl": "Texas Bowl", "College Football Playoff Quarterfinal at the Vrbo Fiesta Bowl": "Quarterfinal at the Fiesta Bowl",
+    "College Football Playoff Quarterfinal at the Rose Bowl Game Pres. by Prudential": "Quarterfinal at the Rose Bowl", "College Football Playoff Quarterfinal at the Goodyear Cotton Bowl Classic": "Quarterfinal at the Cotton Bowl", "College Football Playoff National Championship Presented by AT&T": "National Championship",
+    "PGA Tour Q-School presented by Korn Ferry": "PGA Tour Q-School", "Etihad Airways Abu Dhabi GP": "Abu Dhabi GP", "AFC Wild Card Playoffs": "AFC Wild Card Playoffs", "Super Bowl LXI": "Super Bowl LXI" };
+  for (const [a, b] of Object.entries(cases)) assert.equal(plainName(a), b);
+});
+test("feed text cannot become markup", () => {
+  assert.equal(String(html`<b>${"<img onerror=x>"}</b>${raw("<i></i>")}${[1, null, false]}`), "<b>&lt;img onerror=x&gt;</b><i></i>1");
+  assert.equal(safeUrl("javascript:alert(1)"), ""); assert.equal(safeUrl("http://a.com/x"), "https://a.com/x");
+});
+test("the sports day ends at 4 a.m.", () => {
+  assert.equal(sportsToday(new Date(2026, 11, 31, 0, 5)), "20261230"); assert.equal(sportsToday(new Date(2026, 11, 31, 4, 5)), "20261231"); assert.equal(addDays("20261231", 1), "20270101");
+});
+test("a one-score game late is flagged, an early one isn't", () => {
+  const g = toGame(event(), "nfl"); assert.equal(g.tight, true); assert.equal(g.home.name, "Bears");
+  assert.equal(isTight({ ...g, period: 2 }), false); assert.equal(isTight({ ...g, home: { ...g.home, score: "40" } }), false);
+});
+test("the sportsbook in ESPN's data never reaches a game", () => {
+  const g = toGame(event({ odds: [{ provider: { name: "DraftKings" }, link: { href: "https://sportsbook.draftkings.com" } }] }), "nfl");
+  assert.doesNotMatch(JSON.stringify(g), /draftkings/i);
+});
+test("golf ties share a place", () => {
+  const f = toField({ id: "9", name: "Open", date: "2026-07-10", competitions: [{ status: { type: { state: "post" } }, competitors: ["-9", "-7", "-7", "-6"].map((score, i) => ({ order: i + 1, score, athlete: { displayName: `P${i}` } })) }] }, "pga");
+  assert.deepEqual(f.sessions[0].rows.map((r) => r.pos), ["1", "T2", "T2", "4"]);
+});
+test("tables sort by the right number for the sport", () => {
+  const e = (name, o) => ({ team: { id: name, displayName: name }, stats: Object.entries(o).map(([type, value]) => ({ type, value, displayValue: String(value) })) });
+  assert.deepEqual(toTable({ name: "x", standings: { entries: [e("A", { points: 10, wins: 5 }), e("B", { points: 12, wins: 4 })] } }, byKey.nhl)[0].rows.map((r) => r.name), ["B", "A"]);
+  assert.deepEqual(toTable({ name: "x", standings: { entries: [e("A", { winpercent: 0.4 }), e("B", { winpercent: 0.6 })] } }, byKey.nba)[0].rows.map((r) => r.name), ["B", "A"]);
+});
+test("playoff games group by round, and repeat meetings become a series", () => {
+  const g = (id, note, date, h = "1", a = "2") => ({ id, note, date, seasonType: 3, home: { id: h }, away: { id: a } });
+  const cfp = groupRounds([g("1", "Quarterfinal at the Rose Bowl", "2027-01-01"), g("2", "First Round Game", "2026-12-19")], "cfb");
+  assert.deepEqual(cfp.map((r) => r.name), ["First round", "Quarterfinals"]);
+  assert.equal(groupRounds([g("1", "East 1st Round - Game 1", "2026-04-18"), g("2", "East 1st Round - Game 2", "2026-04-20", "2", "1")], "nba")[0].series[0].length, 2);
+});
+test("the same story from two feeds shows once, newest first", () => {
+  assert.deepEqual(mergeNews([{ key: "a", title: "Big win", at: "2026-01-01" }, { key: "b", title: "Big Win!", at: "2026-01-02" }, { key: "c", title: "Other", at: "2026-01-03" }]).map((s) => s.key), ["c", "a"]);
+});
+test("team colours stay readable on both backgrounds", () => {
+  for (const bg of ["f8faf7", "143527"]) for (const c of ["ffffff", "000000", "143527", "ffd200", ""]) assert.ok(contrast(teamInk(c, "", bg).slice(1), bg) >= 3);
+});
+test("the page forbids outside scripts and frames, and links to no sportsbook", () => {
+  const csp = file("index.html").match(/Content-Security-Policy" content="([^"]+)/)[1];
+  assert.match(csp, /script-src 'self';/); assert.match(csp, /frame-src 'none'/); assert.match(csp, /default-src 'none'/);
+  const code = ["js", "js/views"].flatMap((d) => readdirSync(new URL(d, root)).filter((f) => f.endsWith(".js")).map((f) => file(`${d}/${f}`))).join("\n") + file("index.html");
+  assert.doesNotMatch(code, /sportsbook\.\w+\.com|<iframe|youtube\.com\/embed|googletag|doubleclick|platform\.twitter/i);
+  for (const host of new Set([...file("js/api.js").matchAll(/https:\/\/([\w.-]+(?:espn\.com|workers\.dev))/g)].map((m) => m[1]))) assert.ok(csp.includes(host), host);
+});
+test("every file kept for offline use exists, and none is missing", () => {
+  const sw = file("sw.js"), names = [...sw.matchAll(/"((?:views\/)?[a-z]+)"/g)].map((m) => m[1]).filter((n) => existsSync(new URL(`js/${n}.js`, root)));
+  const all = ["js", "js/views"].flatMap((d) => readdirSync(new URL(d, root)).filter((f) => f.endsWith(".js")).map((f) => `${d}/${f}`.replace(/^js\//, "").replace(".js", "")));
+  assert.deepEqual([...names].sort(), all.sort());
+});
+test("league keys are unique and watch links resolve", () => {
+  assert.equal(new Set(LEAGUES.map((l) => l.key)).size, LEAGUES.length); assert.match(watchLink("ESPN"), /tv\.youtube/); assert.match(watchLink("ESPN+"), /espn\.com\/watch/); assert.equal(watchLink("ABTV"), "");
+});

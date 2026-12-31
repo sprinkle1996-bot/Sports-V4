@@ -1,0 +1,73 @@
+# Sports V4
+
+Live scores, standings and news for every league you follow. No ads.
+
+V4 is a new app, not an edit of [V3](https://github.com/sprinkle1996-bot/Sports-V3).
+It uses the same public data (ESPN, plus the existing news Worker) and nothing
+else from it. The look comes from hand-operated ballpark scoreboards: number
+plates hung on painted steel, yellow while a game is on, white once it's settled.
+
+## Put it on your phone
+
+1. In this repository: **Settings > Pages > Deploy from a branch > `main` / root > Save**.
+2. Open `https://sprinkle1996-bot.github.io/Sports-V4/` in Safari.
+3. **Share > Add to Home Screen**.
+
+Pins and league order from V3 come across on the first open, because both
+apps share that address. V3 itself isn't touched.
+
+## What's in it
+
+- **Board**: every league on one page. Your teams first, then games being
+  played, then the rest by league. "Close one" marks tight games late on.
+  The day turns over at 4 a.m., so West Coast games stay up past midnight.
+- **Game page**: line score, football field, bases and count, shot charts,
+  win probability you can drag through to replay the game, drives and plays,
+  box score, team stats, recap and clips. Refreshes every 8 seconds when live.
+- **Tables**: conference and division standings, Top 25 polls, playoff brackets.
+- **News**: your teams or any league, read inside the app.
+- **Teams**: record and next game for each team you follow, plus team pages,
+  rosters and player pages.
+- **Settings**: hide scores, day or night look, betting line on or off, and
+  which leagues show in what order.
+- On an unfolded phone, tablet or computer, the list and the game sit side by side.
+
+## How "no ads" is enforced
+
+1. **The browser blocks them.** The security policy in `index.html` lets only
+   this site's own scripts run, forbids frames, and limits data to ESPN and the
+   news Worker. An ad network has no way to load.
+2. **No ad-carrying embeds.** No YouTube, X or Reddit, and no sportsbook links.
+   Clips are ESPN's video files in a plain player.
+3. **News is filtered.** Betting promos are dropped, including lines inside a
+   story. Reporting about gambling, such as a suspension, is kept.
+4. **Stories are rebuilt as plain text**, with links removed. Stories that can't
+   be read in full here aren't listed.
+5. **Sponsors come off event names.** "Vrbo Fiesta Bowl" is the Fiesta Bowl.
+
+A few names are only a sponsor (ReliaQuest Bowl, some arenas) and stay as they are.
+Clips can still show whatever was filmed at the stadium.
+
+## Working on it
+
+No build step and no dependencies.
+
+```sh
+python3 -m http.server 8000   # then open http://localhost:8000
+node --test                   # Node 20 or newer
+```
+
+| File | What it does |
+| --- | --- |
+| `js/leagues.js` | Leagues, news feeds, standings columns |
+| `js/clean.js` | Everything that removes advertising |
+| `js/api.js` | Fetches data and flattens it |
+| `js/store.js` | Preferences, kept in this browser only |
+| `js/views/` | One file per page |
+| `sw.js` | Instant and offline opening. Scores are never cached by it |
+
+Pushing to `main` is all a release takes; there are no version numbers to bump.
+If you add a file under `js/`, add it to the list in `sw.js` (a test checks this).
+
+Type is [Barlow](https://github.com/jpt/barlow), under the SIL Open Font License
+(`fonts/OFL.txt`). Scores and stories belong to their publishers.
