@@ -39,6 +39,11 @@ apps share that address. V3 itself isn't touched.
 
 - **Game page**: line score, win probability you can drag through, plays, box
   score, team stats, recap and clips. Refreshes every 8 seconds when live.
+- **Game recap**, at the top of Clips once a game is final. It plays the game's
+  clips in the order they happened with the score between them, draws any score
+  that has no clip on the live field, and ends on the result. If ESPN has only
+  a highlight reel, it uses that. It rebuilds as late clips arrive. Clips stream
+  from ESPN; no video is copied.
 - **Standings**: conference and division tables, Top 25 polls, playoff brackets.
 - **News**: your teams or any league, read inside the app.
 - **Teams**: record and next game for each team you follow, plus team pages,
@@ -80,6 +85,7 @@ node --test                   # Node 20 or newer
 | `js/store.js` | Preferences, kept in this browser only |
 | `js/draw.js` | Every field, court, rink and chart |
 | `js/views/live.js` | Turns a sport's data into its live field |
+| `js/views/recap.js` | Puts the game recap together and plays it |
 | `js/tracks.js` | Formula 1 circuit outlines |
 | `js/views/` | One file per page |
 | `sw.js` | Instant and offline opening. Scores are never cached by it |

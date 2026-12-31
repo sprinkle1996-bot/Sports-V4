@@ -7,6 +7,7 @@ import { html, raw, safeUrl, sportsToday, addDays, teamInk, contrast, deep, wash
 import { toGame, isTight, toTable, toField, groupRounds, mergeNews } from "../js/api.js";
 import { byKey, LEAGUES } from "../js/leagues.js";
 import { circuit } from "../js/draw.js";
+import { matchClips } from "../js/views/recap.js";
 import { watchLink } from "../js/watch.js";
 
 const root = new URL("../", import.meta.url);
@@ -91,6 +92,17 @@ test("cricket scores are split into runs and overs", () => {
 test("circuits on the calendar have an outline that closes", () => {
   for (const [name, city] of [["Yas Marina Circuit", "Abu Dhabi"], ["Autódromo José Carlos Pace", "São Paulo"], ["Silverstone Circuit", "Silverstone"], ["Circuit de Monaco", "Monte Carlo"], ["Circuit of the Americas", "Austin"], ["Las Vegas Strip Circuit", "Las Vegas"]]) { const p = circuit(name, city); assert.ok(p, name); assert.deepEqual(p[0], p[p.length - 1]); }
   assert.equal(circuit("Somewhere new", ""), null);
+});
+test("the recap puts clips in game order and knows which scores have none", () => {
+  const T = Date.parse("2026-12-31T01:00Z"), min = (n) => new Date(T + n * 60000).toISOString();
+  const play = (id, n, text, scoringPlay = true) => ({ id, wallclock: min(n), text, scoringPlay });
+  const plays = [play("a", 0, "Jordan Lyle 7 Yd Run"), play("x", 10, "J.Smith sacked", false), play("b", 30, "Creed Whittemore 20 Yd pass from Devon Dampier"), play("c", 60, "Jake Weinberg 31 Yd Field Goal"), play("d", 61.5, "Wayshawn Parker 19 Yd Run")];
+  const clip = (title, n) => ({ title, at: Date.parse(min(n)) });
+  const clips = [clip("Wayshawn Parker dashes in to add to Utah's lead", 67), clip("Devon Dampier links up with Creed Whittemore to extend the lead", 36), clip("Jordan Lyle powers in for the opening TD", 6), clip("Another look at Jordan Lyle's TD", 7)];
+  const { shown, missing } = matchClips(clips, plays, plays.filter((p) => p.scoringPlay));
+  assert.deepEqual(shown.map((x) => x.play?.id), ["a", "b", "d"]); assert.deepEqual(missing.map((p) => p.id), ["c"]);
+  const save = matchClips([clip("Anton Forsberg makes beautiful save", 20)], [play("g", 14, "Alex Forsberg Goal"), play("s", 13, "Shot saved by Anton Forsberg", false)], [play("g", 14, "Alex Forsberg Goal")]);
+  assert.equal(save.shown[0].play.id, "s");
 });
 test("the page forbids outside scripts and frames, and links to no sportsbook", () => {
   const csp = file("index.html").match(/Content-Security-Policy" content="([^"]+)/)[1];

@@ -22,7 +22,7 @@ const SPORT = {
     const side = (id) => (String(id) === g.home.id ? (L.id === g.home.id ? L : R) : L.id === g.home.id ? R : L);
     const kick = (p) => /kick|punt/i.test(p.type?.text || ""), air = (p) => kick(p) || /pass|intercept/i.test(p.type?.text || "");
     return {
-      frames: frames.length,
+      frames: frames.length, ids: frames.map((f) => String(f.p.id)), from: (i) => frames.findIndex((f, k) => f.dr === frames[i].dr && (k === i || !kick(f.p))),
       draw(i) {
         if (i === null && g.state === "post") {
           const list = drives.filter((x) => x.start?.yardLine != null && x.end?.yardLine != null && x.plays?.length);
@@ -43,7 +43,7 @@ const SPORT = {
       .map((p) => ({ p, x: p.coordinate.x, y: Math.max(0, p.coordinate.y), made: !!p.scoringPlay, left: String(p.team?.id) === L.id }));
     if (!shots.length) return null;
     const college = /^w?cbb$/.test(g.lg);
-    return { frames: shots.length, draw(i, L, R) {
+    return { frames: shots.length, ids: shots.map((e) => String(e.p.id)), periods: shots.map((e) => e.p.period?.number || 1), draw(i, L, R) {
       const upto = i === null ? shots : shots.slice(0, i + 1), now = i === null && g.state === "post" ? null : last(upto), made = (l) => { const s = upto.filter((x) => x.left === l); return `${(l ? L : R).name} ${s.filter((x) => x.made).length} of ${s.length}`; };
       return { art: hardwood({ shots: now ? upto.slice(0, -1) : upto, now, college, left: L, right: R }), title: now ? (now.made ? `${now.p.scoreValue === 3 ? "Three" : "Basket"} for ${(now.left ? L : R).name}` : `${(now.left ? L : R).name} miss`) : "Every shot", side: now ? "" : `${made(true)}, ${made(false)}`, text: now ? now.p.text : "Colored dots went in. Hollow ones missed.", when: now ? `${ordinal(now.p.period?.number || 1)} ${clock(now.p)}` : "", score: now?.p };
     } };
@@ -58,7 +58,7 @@ const SPORT = {
       if (way < 0) for (const e of all) if (e.per === per) { e.x = -e.x; e.y = -e.y; }
     }
     const shots = all.filter((e) => e.shot);
-    return { frames: shots.length, draw(i, L, R) {
+    return { frames: shots.length, ids: shots.map((e) => String(e.p.id)), periods: shots.map((e) => e.p.period?.number || 1), draw(i, L, R) {
       const upto = i === null ? shots : shots.slice(0, i + 1), now = i !== null ? last(upto) : g.state === "post" ? null : last(all), n = (l) => { const s = upto.filter((e) => e.left === l && !/missed/i.test(e.p.type.text)); return `${(l ? L : R).name} ${s.length} shots`; };
       return { art: rink({ shots: upto.filter((e) => e !== now), now, left: L, right: R }), title: now ? (now.goal ? `${(now.left ? L : R).name} goal` : `${{ Missed: "Shot wide", Shot: "Shot saved", "Face Off": "Faceoff won", Blocked: "Shot blocked" }[now.p.type.text] || now.p.type.text}, ${(now.left ? L : R).name}`) : "Every shot", side: now ? "" : `${n(true)}, ${n(false)}`, text: now ? now.p.text : "Solid dots are goals.", when: now ? `${ordinal(now.per)} ${clock(now.p)}` : "", score: now?.p };
     } };
@@ -69,7 +69,7 @@ const SPORT = {
       return { id: p.id, x: p.fieldPositionX, y: p.fieldPositionY, x2: /goal|shot|penalty/i.test(t) ? p.fieldPosition2X ?? null : null, y2: p.fieldPosition2Y, goal: /^goal|scored/i.test(t), shot: /goal|shot|penalty/i.test(t), left: p.team?.id ? String(p.team.id) === L.id : name === L.full, type: t, when: p.clock?.displayValue || "", text: c.text, per: p.period?.number || 1 }; }).filter((e, i, l) => !i || e.id !== l[i - 1].id);
     if (!events.length) return null;
     let sl = 0, sr = 0; for (const e of events) { if (e.goal) e.left !== /own/i.test(e.type) ? sl++ : sr++; e.tally = [sl, sr]; }
-    return { frames: events.length, draw(i, L, R) {
+    return { frames: events.length, ids: events.map((e) => String(e.id)), goals: events.map((e, i) => (e.goal ? i : -1)).filter((i) => i >= 0), draw(i, L, R) {
       const upto = i === null ? events : events.slice(0, i + 1), now = i === null && g.state === "post" ? null : last(upto), n = (l) => `${(l ? L : R).name} ${upto.filter((e) => e.left === l && e.shot).length}`;
       return { art: pitch({ events: upto.filter((e) => e !== now), now, left: L, right: R }), title: now ? `${now.goal ? "Goal" : now.type.replace(/ Awarded$/, "").replace(/^Shot O(n|ff) Target$/, (_, x) => (x === "n" ? "Shot saved" : "Shot wide")).replace(/(?!^) [A-Z]/g, (s) => s.toLowerCase())}, ${(now.left ? L : R).name}` : "Every shot", side: now ? "" : `Shots: ${n(true)}, ${n(false)}`, text: now ? now.text : "Solid dots are goals, with a line to where the ball crossed.", when: now?.when || "", tally: now?.tally };
     } };
@@ -87,7 +87,7 @@ const SPORT = {
     });
     const done = list.filter((b) => b.res);
     if (!done.length && g.state !== "in") return null;
-    return { frames: done.length, draw(i, L, R) {
+    return { frames: done.length, ids: done.map((b) => String(b.res.id)), draw(i, L, R) {
       const live = g.state === "in" && i === null, s = d.situation || {};
       if (i === null && !live) {
         const hits = done.filter((b) => b.hit).map((b) => ({ ...b.hit, hit: b.single, ink: (b.left ? L : R).ink })), n = (l) => `${(l ? L : R).name} ${done.filter((b) => b.left === l && b.single).length} hits`;
@@ -134,6 +134,13 @@ const formation = ({ g, d }, sides) => {
   });
   return out.every(Boolean) ? out : null;
 };
+
+// The same drawings, for the recap: one moment at a time.
+export function fieldFor(m) {
+  const make = SPORT[m.g.sport]; if (!make) return null;
+  const [L, R] = paint(m.g), view = make(m, L, R);
+  return view && { ...view, L, R, at: (i, mem = {}) => view.draw(i, L, R, mem) };
+}
 
 export function liveField(m, mem) {
   const { g } = m, make = SPORT[g.sport]; if (!make) return "";

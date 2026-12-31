@@ -152,6 +152,9 @@ document.addEventListener("error", (e) => {
   if (im.classList.contains("logo")) { im.classList.add("gone"); im.alt = im.dataset.abbr || ""; } else { im.classList.add("gone"); if (im.classList.contains("face")) im.src = BLANK; }
 }, true);
 
+// One video at a time.
+document.addEventListener("play", (e) => { for (const v of document.querySelectorAll("video")) if (v !== e.target && !v.paused) v.pause(); }, true);
+
 /* ---- replaying the win-probability chart ---- */
 let scrub = null;
 const move = (e) => {

@@ -21,6 +21,7 @@ export const icon = {
   cal: I('<rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10.5h16M8.5 3.5v3.5M15.5 3.5v3.5"/>'),
   flag: (on) => I('<path d="M12 3.2l7.5 2.6v5.7c0 4.5-3.1 7.7-7.5 9.3-4.4-1.6-7.5-4.8-7.5-9.3V5.8z"/>', on ? 'data-on="1"' : ""),
   up: I('<path d="M6 14.5 12 8.5l6 6"/>'), down: I('<path d="M6 9.5l6 6 6-6"/>'), next: I('<path d="M9.5 6l6 6-6 6"/>'),
+  prev: I('<path d="M18 6v12l-9-6zM6.5 6v12" fill="currentColor"/>'), skip: I('<path d="M6 6v12l9-6zM17.5 6v12" fill="currentColor"/>'), full: I('<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/>'),
   play: I('<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>'), pause: I('<path d="M8.5 6v12M15.5 6v12" stroke-width="3.6"/>'),
 };
 

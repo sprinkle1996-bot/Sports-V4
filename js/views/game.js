@@ -7,6 +7,7 @@ import { cleanStory } from "../clean.js";
 import { logo as anyLogo, statusOf, ordered, washOf, tabs, ink as anyInk, loading, failed, face, startLabel } from "../parts.js";
 import { winProb, shotChart } from "../draw.js";
 import { liveField } from "./live.js";
+import { recapOf, player } from "./recap.js";
 import { watchLink } from "../watch.js";
 
 // Game pages are always painted in the teams' colours, whatever the app's look.
@@ -245,10 +246,11 @@ function playList(m, mem) {
 /* ---- clips: ESPN's own files in a plain player, so there is nothing to insert an ad ---- */
 export function clipsOf(d) {
   const seen = new Set();
-  return (d.videos || []).map((v) => ({ id: String(v.id), title: v.headline || v.description || "Highlight", src: safeUrl(v.links?.source?.HD?.href || v.links?.source?.href || v.links?.source?.mezzanine?.href), poster: safeUrl(v.thumbnail), len: Number(v.duration) || 0 }))
+  return (d.videos || []).map((v) => ({ id: String(v.id), title: v.headline || v.description || "Highlight", src: safeUrl(v.links?.source?.HD?.href || v.links?.source?.href || v.links?.source?.mezzanine?.href), poster: safeUrl(v.thumbnail), len: Number(v.duration) || 0, at: Date.parse(v.originalPublishDate) || 0,
+    kind: /highlight/i.test(v.tracking?.coverageType || "") || /(game|full|extended) highlights/i.test(v.headline || "") ? "reel" : /one ?play/i.test(v.tracking?.coverageType || "") ? "play" : "talk" }))
     .filter((v) => /\.mp4(\?|$)/i.test(v.src) && !seen.has(v.id) && seen.add(v.id));
 }
-const clips = (list) => html`<section class="panel" data-key="clips"><div class="clips">${list.map((c) => html`<figure data-key="v-${c.id}"><video controls playsinline preload="none" poster="${c.poster}" src="${c.src}"></video><figcaption>${c.title}${c.len ? html`<span class="soft">${Math.floor(c.len / 60)}:${String(c.len % 60).padStart(2, "0")}</span>` : ""}</figcaption></figure>`)}</div></section>`;
+const clips = (list) => !list.length ? "" : html`<section class="panel" data-key="clips"><h2>All clips</h2><div class="clips">${list.map((c) => html`<figure data-key="v-${c.id}"><video controls playsinline preload="none" poster="${c.poster}" src="${c.src}"></video><figcaption>${c.title}${c.len ? html`<span class="soft">${Math.floor(c.len / 60)}:${String(c.len % 60).padStart(2, "0")}</span>` : ""}</figcaption></figure>`)}</div></section>`;
 
 function recap(m) {
   const a = m.d.article;
@@ -260,6 +262,7 @@ function recap(m) {
 export function game([lgKey, id], ctx) {
   const mem = remember.get(id) || {}; remember.set(id, mem);
   let m = null, err = null, timer = 0;
+  const show = player(() => ctx.update());
   const stop = () => { clearInterval(timer); timer = 0; mem.playing = false; };
   // Runs the whole game back in about fifteen seconds.
   const play = () => {
@@ -270,13 +273,13 @@ export function game([lgKey, id], ctx) {
     timer = setInterval(() => { mem.at = (mem.at ?? 0) + step; if (mem.at >= mem.frames - 1) { mem.at = null; stop(); } ctx.update(); }, gap);
   };
   const view = {
-    title: "Game", wp: null, look: "night", close: stop,
-    every: () => (m?.g.state === "in" ? 8000 : m?.g.state === "pre" && Date.parse(m.g.date) - Date.now() < 900000 ? 30000 : 0),
+    title: "Game", wp: null, look: "night", close() { stop(); show.stop(); },
+    every: () => (m?.g.state === "in" ? 8000 : m?.g.state === "pre" && Date.parse(m.g.date) - Date.now() < 900000 ? 30000 : m?.g.state === "post" && Date.now() - Date.parse(m.g.date) < 8 * 3600e3 ? 60000 : 0), // clips keep arriving after the final whistle
     async load() { try { m = model(await summary(lgKey, id), lgKey, id); err = null; const [a, b] = ordered(m.g); view.wash = washOf(m.g); view.title = `${a.abbr} ${m.g.neutral || a === m.g.home ? "v" : "at"} ${b.abbr}`; } catch (e) { err = e; } },
     bar: () => (m ? barScore(m.g) : ""),
     scrub(v) { stop(); mem.at = v >= mem.frames - 1 ? null : v; ctx.update(); },
     act(name, v) {
-      if (name === "game-tab") { mem.tab = v; stop(); } else if (name === "box-team") mem.team = v; else if (name === "shot-team") mem.shotTeam = v; else if (name === "play-filter") mem.all = v === "all"; else if (name === "reveal") reveal(id);
+      if (name === "game-tab") { mem.tab = v; stop(); show.stop(); } else if (show.act(name, v)) return true; else if (name === "box-team") mem.team = v; else if (name === "shot-team") mem.shotTeam = v; else if (name === "play-filter") mem.all = v === "all"; else if (name === "reveal") reveal(id);
       else if (name === "map") { mem.map = v; stop(); } else if (name === "inn") mem.inn = v; else if (name === "field-play") play(); else if (name === "field-now") { stop(); mem.at = null; } else return false;
       ctx.update(); return true;
     },
@@ -284,12 +287,12 @@ export function game([lgKey, id], ctx) {
       if (!m) return err ? failed("This game") : loading(6);
       const { g, d } = m;
       if (isHidden(g)) return html`${hero(m)}<div class="stack">${preview(m)}</div>`;
-      const vids = clipsOf(d), box = boxScore(m, mem), pl = g.state === "pre" ? "" : playList(m, mem), stats = g.sport === "cricket" ? "" : teamStats(m);
-      const list = [["sum", g.state === "pre" ? "Preview" : g.state === "in" ? "Live" : "Game"], pl && ["plays", "Plays"], g.state !== "pre" && String(box) && ["box", g.sport === "soccer" ? "Lineups" : g.sport === "cricket" ? "Scorecard" : "Box score"], g.state !== "pre" && String(stats) && ["stats", "Stats"], vids.length && ["clips", "Clips"]].filter(Boolean);
+      const vids = clipsOf(d), film = g.state === "post" && !g.off ? show.load(() => recapOf(m, vids), `${vids.length}`) : null, box = boxScore(m, mem), pl = g.state === "pre" ? "" : playList(m, mem), stats = g.sport === "cricket" ? "" : teamStats(m);
+      const list = [["sum", g.state === "pre" ? "Preview" : g.state === "in" ? "Live" : "Game"], pl && ["plays", "Plays"], g.state !== "pre" && String(box) && ["box", g.sport === "soccer" ? "Lineups" : g.sport === "cricket" ? "Scorecard" : "Box score"], g.state !== "pre" && String(stats) && ["stats", "Stats"], (vids.length || film) && ["clips", "Clips"]].filter(Boolean);
       const tab = list.some(([k]) => k === mem.tab) ? mem.tab : "sum";
       view.wp = wpPoints(m);
       let body;
-      if (tab === "plays") body = pl; else if (tab === "box") body = box; else if (tab === "stats") body = html`${shots(m, mem)}${stats}`; else if (tab === "clips") body = clips(vids);
+      if (tab === "plays") body = pl; else if (tab === "box") body = box; else if (tab === "stats") body = html`${shots(m, mem)}${stats}`; else if (tab === "clips") body = html`${film ? show.render() : ""}${clips(vids)}`;
       else if (g.state === "pre") body = html`${liveField(m, mem)}${preview(m)}${outlook(m)}${leaders(m)}${lastFive(m)}${stats}${injuries(m)}`;
       else body = html`${liveField(m, mem)}${view.wp.length > 8 ? html`<section class="panel" data-key="wpb"><h2>Win probability</h2>${winProb(view.wp, g.home, g.away, ink(g.home), ink(g.away), g.state === "post")}</section>` : ""}${scoring(m)}${leaders(m)}${recap(m)}${preview(m)}`;
       return html`${hero(m)}${list.length > 1 ? tabs(list, tab, "game-tab", "Game sections") : ""}<div class="stack" data-key="body-${tab}">${body}</div>${err ? html`<p class="stale">Couldn't refresh. Showing the last update.</p>` : ""}`;
