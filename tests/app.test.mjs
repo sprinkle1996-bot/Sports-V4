@@ -28,7 +28,7 @@ test("sales lines inside a story are removed", () => {
 test("sponsors come off event names", () => {
   const cases = { "Las Vegas Bowl Presented by AWM": "Las Vegas Bowl", "Old El Paso Sun Bowl": "Sun Bowl", "Kinder's Texas Bowl": "Texas Bowl", "College Football Playoff Quarterfinal at the Vrbo Fiesta Bowl": "Quarterfinal at the Fiesta Bowl",
     "College Football Playoff Quarterfinal at the Rose Bowl Game Pres. by Prudential": "Quarterfinal at the Rose Bowl", "College Football Playoff Quarterfinal at the Goodyear Cotton Bowl Classic": "Quarterfinal at the Cotton Bowl", "College Football Playoff National Championship Presented by AT&T": "National Championship",
-    "PGA Tour Q-School presented by Korn Ferry": "PGA Tour Q-School", "Etihad Airways Abu Dhabi GP": "Abu Dhabi GP", "AFC Wild Card Playoffs": "AFC Wild Card Playoffs", "Super Bowl LXI": "Super Bowl LXI" };
+    "PGA Tour Q-School presented by Korn Ferry": "PGA Tour Q-School", "Etihad Airways Abu Dhabi GP": "Abu Dhabi GP", "Carabao Cup": "League Cup", "AFC Wild Card Playoffs": "AFC Wild Card Playoffs", "Super Bowl LXI": "Super Bowl LXI" };
   for (const [a, b] of Object.entries(cases)) assert.equal(plainName(a), b);
 });
 test("feed text cannot become markup", () => {

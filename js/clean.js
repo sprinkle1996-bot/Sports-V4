@@ -31,7 +31,7 @@ export function plainName(name) {
   s = s.replace(/[\s,–—-]*\b(presented|pres\.?|powered|sponsored|driven|delivered|fueled|brought to you)\s+by\b.*$/i, "").trim();
   s = s.replace(/^(College Football Playoff|CFP)\s+(?=(First|Quarter|Semi|National))/i, "");
   s = s.split(/\bat the /i).map((part) => part.replace(BOWL_RE, "$1")).join("at the ");
-  s = s.replace(F1_TITLES, "");
+  s = s.replace(F1_TITLES, "").replace(/\bCarabao Cup\b/i, "League Cup").replace(/\bEmirates FA Cup\b/i, "FA Cup");
   return s;
 }
 

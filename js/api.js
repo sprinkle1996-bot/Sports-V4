@@ -274,7 +274,7 @@ export async function schedule(lgKey, id) {
   const got = await Promise.allSettled(urls.map((u) => getJson(u, { ttl: 120000 })));
   if (soccer ? got.every((r) => r.status === "rejected") : got[0].status === "rejected") throw got[0].reason;
   const seen = new Map();
-  for (const r of got) if (r.status === "fulfilled") for (const e of r.value.events || []) if (e.competitions?.length) seen.set(e.id, { ...toGame(e, lgKey), cup: soccer && e.league?.slug && `soccer/${e.league.slug}` !== lg.path ? e.league.shortName || e.league.name || "" : "" });
+  for (const r of got) if (r.status === "fulfilled") for (const e of r.value.events || []) if (e.competitions?.length) seen.set(e.id, { ...toGame(e, lgKey), cup: soccer && e.league?.slug && `soccer/${e.league.slug}` !== lg.path ? plainName(e.league.shortName || e.league.name) : "" });
   return [...seen.values()].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 }
 const UNITS = { offense: "Offense", defense: "Defense", specialTeam: "Special teams", injuredReserveOrOut: "Injured", suspended: "Suspended", practiceSquad: "Practice squad" };
