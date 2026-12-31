@@ -125,11 +125,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "/" && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) { e.preventDefault(); location.hash = "~search"; }
 });
 
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 // Pictures that fail: try the regular logo, then fall back to letters.
 document.addEventListener("error", (e) => {
   const im = e.target; if (im.tagName !== "IMG") return;
   if (im.dataset.altSrc) { const u = im.dataset.altSrc; im.dataset.altSrc = ""; im.src = u; return; }
-  if (im.classList.contains("logo")) { im.classList.add("gone"); im.alt = im.dataset.abbr || ""; } else im.classList.add("gone");
+  if (im.classList.contains("logo")) { im.classList.add("gone"); im.alt = im.dataset.abbr || ""; } else { im.classList.add("gone"); if (im.classList.contains("face")) im.src = BLANK; }
 }, true);
 
 /* ---- replaying the win-probability chart ---- */

@@ -12,11 +12,11 @@ export const NEWS = "https://sportshub-news.sprinkle1996.workers.dev";
 /* ---- fetching ---- */
 const inflight = new Map();
 const cache = new Map();
-export async function getJson(url, { ttl = 0, timeout = 12000 } = {}) {
+export async function getJson(url, { ttl = 0, timeout = 12000, again = true } = {}) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < ttl) return hit.data;
   if (inflight.has(url)) return inflight.get(url);
-  const job = (async () => {
+  const once = async () => {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), timeout);
     try {
@@ -28,11 +28,17 @@ export async function getJson(url, { ttl = 0, timeout = 12000 } = {}) {
         if (cache.size > 80) cache.delete(cache.keys().next().value);
       }
       return data;
-    } finally { clearTimeout(t); inflight.delete(url); }
-  })();
+    } finally { clearTimeout(t); }
+  };
+  // One quiet retry: ESPN drops the odd request, and phones change networks.
+  const job = once().catch(async (e) => { if (!again) throw e; await new Promise((r) => setTimeout(r, 700)); return once(); }).finally(() => inflight.delete(url));
   inflight.set(url, job);
   return job;
 }
+// Soccer data is also filed under "all", which covers cups and Europe and
+// still answers when a league's own address doesn't.
+const orAll = (path, rest, opts) => getJson(`${SITE}/${path}/${rest}`, { ...opts, again: !path.startsWith("soccer/") })
+  .catch((e) => { if (!path.startsWith("soccer/")) throw e; return getJson(`${SITE}/soccer/all/${rest}`, opts); });
 
 /* ---- pictures ---- */
 export const darkLogo = (u) => (u || "").replace(/\/teamlogos\/([a-z]+)\/500\//, "/teamlogos/$1/500-dark/");
@@ -158,7 +164,7 @@ export async function board(lgKey, day) {
   return (d.events || []).filter((e) => e.competitions?.length).map((e) => (field ? toField(e, lgKey) : toGame(e, lgKey)));
 }
 
-export const summary = (lgKey, id) => getJson(`${SITE}/${byKey[lgKey].path}/summary?event=${encodeURIComponent(id)}`);
+export const summary = (lgKey, id) => orAll(byKey[lgKey].path, `summary?event=${encodeURIComponent(id)}`);
 
 /* ---- standings ---- */
 const num = (s) => { const v = Number(s?.value ?? String(s?.displayValue ?? "").replace("+", "")); return Number.isNaN(v) ? null : v; };
@@ -253,7 +259,7 @@ function toSeries(list) {
 /* ---- teams ---- */
 export async function team(lgKey, id) {
   const { path } = byKey[lgKey];
-  const d = await getJson(`${SITE}/${path}/teams/${encodeURIComponent(id)}`, { ttl: 120000 });
+  const d = await orAll(path, `teams/${encodeURIComponent(id)}`, { ttl: 120000 });
   const t = d.team || {};
   const next = t.nextEvent?.[0];
   return { id: String(t.id || id), lg: lgKey, name: t.shortDisplayName || t.displayName || t.name || "", full: t.displayName || t.name || "", abbr: t.abbreviation || "", logo: logoOf(t), color: t.color || "", alt: t.alternateColor || "",
@@ -261,18 +267,19 @@ export async function team(lgKey, id) {
 }
 export async function schedule(lgKey, id) {
   const lg = byKey[lgKey];
-  const base = `${SITE}/${lg.path}/teams/${encodeURIComponent(id)}/schedule`;
-  const urls = lg.sport === "soccer" ? [base, `${base}?fixture=true`] : [base];
+  const soccer = lg.sport === "soccer";
+  const base = `${SITE}/${soccer ? "soccer/all" : lg.path}/teams/${encodeURIComponent(id)}/schedule`;
+  const urls = soccer ? [base, `${base}?fixture=true`] : [base];
   if (["nfl", "cfb", "nba", "nhl", "mlb", "cbb"].includes(lgKey)) urls.push(`${base}?seasontype=3`);
   const got = await Promise.allSettled(urls.map((u) => getJson(u, { ttl: 120000 })));
-  if (got[0].status === "rejected") throw got[0].reason;
+  if (soccer ? got.every((r) => r.status === "rejected") : got[0].status === "rejected") throw got[0].reason;
   const seen = new Map();
-  for (const r of got) if (r.status === "fulfilled") for (const e of r.value.events || []) if (e.competitions?.length) seen.set(e.id, { ...toGame(e, lgKey), week: e.week?.text || "" });
+  for (const r of got) if (r.status === "fulfilled") for (const e of r.value.events || []) if (e.competitions?.length) seen.set(e.id, { ...toGame(e, lgKey), cup: soccer && e.league?.slug && `soccer/${e.league.slug}` !== lg.path ? e.league.shortName || e.league.name || "" : "" });
   return [...seen.values()].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 }
 const UNITS = { offense: "Offense", defense: "Defense", specialTeam: "Special teams", injuredReserveOrOut: "Injured", suspended: "Suspended", practiceSquad: "Practice squad" };
 export async function roster(lgKey, id) {
-  const d = await getJson(`${SITE}/${byKey[lgKey].path}/teams/${encodeURIComponent(id)}/roster`, { ttl: 600000 });
+  const d = await orAll(byKey[lgKey].path, `teams/${encodeURIComponent(id)}/roster`, { ttl: 600000 });
   const list = d.athletes || [];
   const groups = list[0]?.items ? list.map((g) => ({ name: UNITS[g.position] || g.position || "", items: g.items || [] })) : [{ name: "Players", items: list }];
   const coach = d.coach?.[0];
