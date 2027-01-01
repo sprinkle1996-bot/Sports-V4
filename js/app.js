@@ -7,6 +7,7 @@ import { tablesView } from "./views/tables.js";
 import { newsView, reader } from "./views/news.js";
 import { teamPage, playerPage, eventPage, searchPage, settingsPage } from "./views/teams.js";
 import { game } from "./views/game.js";
+import { sweep } from "./onscreen.js";
 import { sel, elsewhere, setupLeagueBar, justDropped } from "./leaguebar.js";
 
 const BASE = { board: boardView, tables: tablesView, news: newsView };
@@ -53,7 +54,7 @@ let base = "board", detail = null, trail = [], scrolls = new Map();
 let mainQueued = false;
 function drawMain() {
   if (mainQueued || sel.dragging) return; mainQueued = true;
-  requestAnimationFrame(() => { mainQueued = false; if (sel.dragging) return; patch(main, BASE[base].render()); centre(); tint(); });
+  requestAnimationFrame(() => { mainQueued = false; if (sel.dragging) return; patch(main, BASE[base].render()); centre(); tint(); sweep(drawAll); });
 }
 function drawPane() {
   if (!detail) return;
@@ -63,6 +64,7 @@ function drawPane() {
   for (const b of paneBody.querySelectorAll('.tabs [aria-pressed="true"]')) { const s = b.parentElement, x = b.offsetLeft - s.offsetLeft; if (x + b.offsetWidth > s.scrollLeft + s.clientWidth || x < s.scrollLeft) s.scrollLeft = x - 20; }
 }
 const drawAll = () => { drawMain(); drawPane(); };
+addEventListener("scroll", () => sweep(drawAll), { passive: true, capture: true });
 onPrefs(() => { look(); drawAll(); });
 
 // Keep the chosen day and league in the middle of their strips.
@@ -92,6 +94,7 @@ async function loadDetail(force = false) {
 }
 setInterval(() => {
   if (document.hidden) return;
+  sweep(drawAll);
   if (Date.now() - baseAt >= BASE[base].every()) loadBase();
   const e = detail?.every(); if (e && Date.now() - detailAt >= e) loadDetail();
 }, 1000);

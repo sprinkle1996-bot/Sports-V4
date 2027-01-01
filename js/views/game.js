@@ -4,12 +4,13 @@ import { summary, toGame, small } from "../api.js";
 import { byKey } from "../leagues.js";
 import { prefs, isHidden, reveal } from "../store.js";
 import { cleanStory } from "../clean.js";
-import { logo as anyLogo, statusOf, ordered, washOf, tabs, ink as anyInk, loading, failed, face, startLabel, offsite, watchBar } from "../parts.js";
+import { logo as anyLogo, statusOf, ordered, washOf, tabs, ink as anyInk, loading, failed, face, startLabel, offsite, topBlock, oddsRow, asks } from "../parts.js";
 import { extras, wantsLink, officialLink, findVideo } from "../highlights.js";
 import { winProb, shotChart } from "../draw.js";
 import { liveField } from "./live.js";
 import { recapOf, player } from "./recap.js";
 import { watchLink } from "../watch.js";
+import { readLine } from "../odds.js";
 
 // Game pages are always painted in the teams' colours, whatever the app's look.
 const logo = (t, o) => anyLogo(t, { on: "dark", ...o }), ink = (t) => anyInk(t, "night");
@@ -19,6 +20,7 @@ const remember = new Map(); // game id -> { tab, team, all }
 function model(d, lgKey, id) {
   const comp = d.header?.competitions?.[0] || {};
   const g = toGame({ id, date: comp.date, competitions: [{ ...comp, notes: comp.notes?.length ? comp.notes : d.header?.gameNote ? [{ headline: d.header.gameNote }] : [] }], season: d.header?.season }, lgKey);
+  if (g.state === "pre") g.line = readLine(d.pickcenter?.[0]);
   const plays = [];
   if (d.drives) for (const dr of [...(d.drives.previous || []), ...(d.drives.current && !(d.drives.previous || []).some((p) => p.id === d.drives.current.id) ? [d.drives.current] : [])]) for (const p of dr.plays || []) plays.push(p);
   if (!plays.length) plays.push(...(d.plays || []));
@@ -31,8 +33,8 @@ function hero(m) {
   const long = [a, b].some((t) => t.score.length > 3);
   const team = (t) => html`<a class="h-team" href="#~team/${g.lg}/${t.id}">${logo(t, { w: 76 })}<b>${t.rank ? html`<span class="rank">${t.rank}</span>` : ""}${t.name}</b><span class="soft">${t.record}</span></a>`;
   const num = (t, o) => html`<span class="h-num ${g.state === "post" && !hidden && !t.win && o.win ? "lost" : ""}"><span data-flip>${hidden ? "–" : t.score}</span>${live && !hidden && g.sit?.poss === t.id ? html`<i class="poss" title="Has the ball"></i>` : ""}</span>`;
-  return html`<div class="hero-g ${long ? "long" : ""}" data-key="hero">
-    ${g.state !== "post" && !g.off ? watchBar(g) : ""}
+  return html`<div class="hero-g ${long ? "long" : ""}" data-key="hero" data-ask="${asks(g)}">
+    ${topBlock(g)}
     ${g.note && g.sport !== "cricket" ? html`<p class="h-note">${g.note}</p>` : ""}
     <div class="h-row">${team(a)}
       <div class="h-mid">${scored ? html`<div class="h-score">${num(a, b)}${num(b, a)}</div>` : ""}
@@ -40,6 +42,7 @@ function hero(m) {
         <p class="soft">${g.state === "pre" ? dayLong(g.date) : st.sub || (g.state === "post" ? monthDay(g.date) : "")}</p>
         ${g.tight && !hidden ? html`<span class="tight">Close one</span>` : ""}</div>
     ${team(b)}</div>
+    ${oddsRow(g)}
     ${g.sport === "cricket" && g.note && !hidden ? html`<p class="h-note">${g.note}</p>` : ""}
     ${hidden ? html`<button type="button" class="btn" data-act="reveal" data-v="${g.id}">Show the score</button>` : lineScore(g)}
   </div>`;
@@ -107,16 +110,11 @@ function scoring(m) {
 
 /* ---- before the game ---- */
 function preview(m) {
-  const { g, d } = m, pc = d.pickcenter?.[0], w = d.gameInfo?.weather, v = d.gameInfo?.venue;
+  const { g, d } = m, w = d.gameInfo?.weather, v = d.gameInfo?.venue;
   const facts = [];
   if (g.tv.length) facts.push(["Watch", g.tv.map((n, i) => { const u = watchLink(n, g, prefs.tv === "own"); return html`${i ? ", " : ""}${u ? html`<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}`; })]);
   if (v?.fullName) facts.push(["Where", [v.fullName, v.address?.city, v.address?.state].filter(Boolean).join(", ")]);
   if (g.state === "pre" && w && (w.temperature || w.displayValue)) facts.push(["Weather", [w.temperature ? `${w.temperature}°` : "", w.displayValue || ""].filter(Boolean).join(", ")]);
-  if (g.state === "pre" && prefs.showLine && pc) {
-    const ml = (o) => (o?.moneyLine ? `${o.moneyLine > 0 ? "+" : ""}${o.moneyLine}` : "");
-    const mls = [ml(pc.awayTeamOdds), ml(pc.homeTeamOdds)];
-    facts.push(["Line", [pc.details, pc.overUnder ? `total ${pc.overUnder}` : "", mls[0] && mls[1] ? `${g.away.abbr} ${mls[0]}, ${g.home.abbr} ${mls[1]}` : ""].filter(Boolean).join("; ")]);
-  }
   const ser = d.seasonseries?.find((s) => s.type === "season" || s.type === "playoff");
   if (ser?.summary && ser.totalCompetitions > 1) facts.push(["Series", ser.summary]);
   if (d.gameInfo?.attendance > 0) facts.push(["Crowd", Number(d.gameInfo.attendance).toLocaleString("en-US")]);

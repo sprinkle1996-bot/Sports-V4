@@ -4,6 +4,9 @@ import { small, darkLogo } from "./api.js";
 import { byKey } from "./leagues.js";
 import { isFollowed, isHidden, prefs } from "./store.js";
 import { bestStation } from "./watch.js";
+import { lineFor } from "./odds.js";
+import { threadFor } from "./threads.js";
+import { ask } from "./onscreen.js";
 
 export const night = () => document.documentElement.dataset.look === "night";
 export const SURFACE = { day: "ffffff", night: "20242e" };
@@ -25,6 +28,7 @@ export const icon = {
   up: I('<path d="M6 14.5 12 8.5l6 6"/>'), down: I('<path d="M6 9.5l6 6 6-6"/>'), next: I('<path d="M9.5 6l6 6-6 6"/>'),
   prev: I('<path d="M18 6v12l-9-6zM6.5 6v12" fill="currentColor"/>'), skip: I('<path d="M6 6v12l9-6zM17.5 6v12" fill="currentColor"/>'), full: I('<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/>'),
   close: I('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+  talk: I('<path d="M12 5c4.7 0 8 2.8 8 6.5S16.7 18 12 18c-.9 0-1.7-.1-2.5-.3L5.500 19.5l.9-3.2C4.9 15.1 4 13.4 4 11.5 4 7.800 7.300 5 12 5z"/>'),
   out: I('<path d="M8 16 17 7M9.5 6.5H17.5V14.5"/>'),
   play: I('<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>'), pause: I('<path d="M8.5 6v12M15.5 6v12" stroke-width="3.6"/>'),
 };
@@ -90,6 +94,24 @@ export function watchBar(g, tv = g.tv) {
     : html`<span class="watch flat" data-key="watch">${icon.tv}${text}</span>`;
 }
 
+// Once it's over: where it was shown, for the replay, beside Reddit's thread about it.
+export function afterBar(g) {
+  const s = bestStation(g, prefs.tv === "own"), t = threadFor(g); if (!t) return "";
+  return html`<span class="tags" data-key="tags">${s?.url ? html`<a class="watch" data-key="watch" href="${s.url}" target="_blank" rel="noopener noreferrer" aria-label="Open ${s.via || s.name}, where this was shown">${icon.play}<span><b>${s.name.replace("NBA League", "League")}</b></span></a>` : ""}<a class="watch talk" data-key="talk" href="${t.url}" target="_blank" rel="noopener noreferrer" aria-label="${t.sure ? `${t.text} on Reddit` : "Search Reddit for the thread"}">${icon.talk}<span><b>${t.text}</b></span></a></span>`;
+}
+export const topBlock = (g) => (g.off ? "" : g.state === "post" ? afterBar(g) : watchBar(g));
+
+// Spread and money line under each team, total in the middle.
+export function oddsRow(g) {
+  const l = prefs.showLine && !g.off && !isHidden(g) ? lineFor(g) : null; if (!l) return "";
+  const at = [g.away, g.home].map((t) => ordered(g).indexOf(t)), [a, b] = at[0] === 0 ? [l.away, l.home] : [l.home, l.away], live = g.state === "in";
+  const one = (x) => html`<span class="od">${x.sp ? html`<b>${x.sp}</b>` : ""}${x.ml ? html`<span>${x.ml}</span>` : ""}</span>`;
+  const say = ordered(g).map((t, i) => `${t.name} ${[[a, b][i].sp, [a, b][i].ml].filter(Boolean).join(", ")}`).join("; ");
+  return html`<span class="odds" data-key="odds" role="note" aria-label="${live ? "Live odds" : "Odds"}: ${say}${l.total ? `; total ${l.total}` : ""}">${one(a)}<span class="od-mid">${live ? "Live odds" : "Odds"}${l.total ? html`<b>O/U ${l.total}</b>` : ""}${l.draw ? html`<span>Draw ${l.draw}</span>` : ""}</span>${one(b)}</span>`;
+}
+// Tells onscreen.js what this score could still use.
+export const asks = (g) => (g.off ? "" : g.state === "in" && prefs.showLine && !isHidden(g) ? ask("odds", g) : g.state === "post" && byKey[g.lg].sub ? ask("thread", g) : "");
+
 // One game. `card` is the version painted in both teams' colours, for games that matter now.
 export function gameRow(g, { day = "", league = false, href, card = false, dark = card } = {}) {
   const hidden = isHidden(g), st = statusOf(g, day), live = g.state === "in", scored = g.state !== "pre" && !g.off, [a, b] = ordered(g);
@@ -101,8 +123,8 @@ export function gameRow(g, { day = "", league = false, href, card = false, dark 
   const tag = league ? byKey[g.lg].label : "";
   const [wa, wb] = card ? washOf(g) : [];
   return html`
-    <div class="g ${live ? "live" : g.state} ${card ? "card-g" : ""} ${long ? "long" : ""}" ${card ? raw('data-look="night"') : ""} style="${card ? `--wa:${wa};--wb:${wb}` : ""}" data-key="${g.lg}-${g.id}">
-      <a class="g-go" data-key="go" href="${href || `#~game/${g.lg}/${g.id}`}" aria-label="${label(g, st)}"></a>${g.state !== "post" && !g.off ? watchBar(g) : ""}
+    <div class="g ${live ? "live" : g.state} ${card ? "card-g" : ""} ${long ? "long" : ""}" ${card ? raw('data-look="night"') : ""} style="${card ? `--wa:${wa};--wb:${wb}` : ""}" data-key="${g.lg}-${g.id}" data-ask="${asks(g)}">
+      <a class="g-go" data-key="go" href="${href || `#~game/${g.lg}/${g.id}`}" aria-label="${label(g, st)}"></a>${topBlock(g)}
       ${crest(g, a, w, on)}<span class="side">${num(a, b)}${ball(a)}</span>
       <span class="mid">
         ${tag ? html`<span class="tag">${tag}</span>` : ""}
@@ -112,7 +134,7 @@ export function gameRow(g, { day = "", league = false, href, card = false, dark 
         ${g.tight && !hidden ? html`<span class="tight">Close one</span>` : ""}
       </span>
       <span class="side">${ball(b)}${num(b, a)}</span>${crest(g, b, w, on)}
-      ${last ? html`<span class="g-line">${last}</span>` : !live && g.note && !(hidden && g.sport === "cricket") ? html`<span class="g-line">${g.note}</span>` : ""}
+      ${oddsRow(g)}${last ? html`<span class="g-line">${last}</span>` : !live && g.note && !(hidden && g.sport === "cricket") ? html`<span class="g-line">${g.note}</span>` : ""}
     </div>`;
 }
 

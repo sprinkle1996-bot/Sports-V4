@@ -1,5 +1,6 @@
 // Talks to ESPN's public feeds and the news Worker, and turns their
 // replies into the small, flat shapes the views use.
+import { readLine } from "./odds.js";
 import { byKey, byPath } from "./leagues.js";
 import { isPromo, plainName, plainText } from "./clean.js";
 import { safeUrl, sportsToday } from "./util.js";
@@ -136,6 +137,7 @@ export function toGame(ev, lgKey) {
       poss: s.possession ? String(s.possession) : "", red: !!s.isRedZone, balls: s.balls, strikes: s.strikes, outs: s.outs,
       on: [!!s.onFirst, !!s.onSecond, !!s.onThird], yard: spot(s.possessionText, g), toGo: s.distance || 0 };
   }
+  if (g.state === "pre" && comp.odds?.[0]) g.line = readLine(comp.odds[0]);
   g.tight = isTight(g);
   return g;
 }

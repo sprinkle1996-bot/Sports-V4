@@ -33,6 +33,13 @@ apps share that address. V3 itself isn't touched.
   service, since they publish no address per game that the app could look up. TV
   channels open in YouTube TV, or in the network's own app (Settings). `js/watch.js`
   holds the list.
+- **Post game threads**: a finished score keeps that block and gains a link to
+  Reddit's thread about that exact game. Reddit refuses apps that aren't signed in,
+  so, as in V3, `js/threads.js` finds the thread in Arctic Shift, a public archive.
+  If it isn't sure of one, the link searches Reddit instead.
+- **Odds**: spread, money line and total on upcoming and live games. ESPN has a
+  line that moves during play for football and basketball; where it only has the
+  pregame one (the NHL, for instance), a live game shows none, not an old one.
 - **Live field**, on every game page. Drag the slider, or press play, to run the
   game back. The left-hand team always attacks to the right.
 
@@ -67,16 +74,17 @@ apps share that address. V3 itself isn't touched.
 - **Standings**: just your teams' tables, or a league's conference and division tables, Top 25 polls, playoff brackets.
 - **News**: your teams or any league, read inside the app.
 - Team pages, rosters and player pages, from search or any team name.
-- **Settings**: hide scores, dark or light look, betting line on or off, and
+- **Settings**: hide scores, dark or light look, odds on or off, and
   which leagues show in what order.
 - On an unfolded phone, tablet or computer, the list and the game sit side by side.
 
 ## How "no ads" is enforced
 
 1. **The browser blocks them.** The security policy in `index.html` lets only
-   this site's own scripts run, forbids frames, and limits data to ESPN and the
-   news Worker. An ad network has no way to load.
-2. **No ad-carrying embeds.** No YouTube, X or Reddit, and no sportsbook links.
+   this site's own scripts run, forbids frames, and limits data to ESPN, MLB,
+   the news Worker and the Reddit archive. An ad network has no way to load.
+2. **No ad-carrying embeds.** No YouTube, X or Reddit, only links out, and no
+   sportsbook names, logos or links beside the odds.
    Clips are ESPN's video files in a plain player.
 3. **News is filtered.** Betting promos are dropped, including lines inside a
    story. Reporting about gambling, such as a suspension, is kept.

@@ -10,6 +10,8 @@ import { circuit } from "../js/draw.js";
 import { matchClips } from "../js/views/recap.js";
 import { mlbClips, mlbGame, pickVideo, wantsLink, officialLink } from "../js/highlights.js";
 import { watchLink, bestStation } from "../js/watch.js";
+import { readLine, readLive } from "../js/odds.js";
+import { pickThread, threadFor } from "../js/threads.js";
 
 const root = new URL("../", import.meta.url);
 const file = (p) => readFileSync(new URL(p, root), "utf8");
@@ -163,4 +165,38 @@ test("each score points at the service that has the game", () => {
   assert.equal(best(["NESN", "NBA League Pass"]).name, "NBA League Pass");
   assert.equal(best(["NESN"]).url, "");
   assert.equal(best(["USA Net"], true).via, "YouTube TV"); // no app of its own listed
+});
+
+test("odds: home and away the right way round, and only a live line is called live", () => {
+  const o = (id, name, x) => ({ provider: { id, name }, ...x });
+  const pre = o("100", "Book", { spread: -11.5, overUnder: 52.5, awayTeamOdds: { moneyLine: 486 }, homeTeamOdds: { moneyLine: -670 } }), live = o("200", "Book - Live Odds", { spread: -9.5, overUnder: 54.5, awayTeamOdds: { moneyLine: 377 }, homeTeamOdds: { moneyLine: -576 } });
+  assert.deepEqual(readLive({ items: [pre, live] }), { home: { sp: "−9.5", ml: "−576" }, away: { sp: "+9.5", ml: "+377" }, draw: "", total: 54.5 });
+  assert.equal(readLive({ items: [pre] }), null); // the NHL's feed stops at kickoff's line
+  const board = readLine({ spread: 1.5, overUnder: 215.5, moneyline: { home: { close: { odds: "+101" } }, away: { close: { odds: "-119" } } } });
+  assert.deepEqual([board.away, board.home], [{ sp: "−1.5", ml: "−119" }, { sp: "+1.5", ml: "+101" }]);
+  assert.equal(readLine({ spread: 0, overUnder: 40 }).home.sp, "PK");
+  assert.equal(readLine({}), null);
+});
+
+test("Reddit threads: the right game, or none", () => {
+  const start = Date.parse("2026-12-31T20:00Z"), T = (full, name, abbr) => ({ full, name, abbr });
+  const g = (lg, away, home) => ({ lg, id: "1", state: "post", date: new Date(start).toISOString(), away, home });
+  const p = (id, title, h = 3, x = {}) => ({ id, title, created_utc: start / 1000 + h * 3600, author: "u", num_comments: 5, ...x });
+  const nba = g("nba", T("New Orleans Pelicans", "Pelicans", "NO"), T("Detroit Pistons", "Pistons", "DET"));
+  const win = "[Post Game Thread] The Detroit Pistons (20-11) defeat the New Orleans Pelicans (8-25), 115 - 97";
+  assert.equal(pickThread([p("aaaaa", "[Game Thread] New Orleans Pelicans at Detroit Pistons", 0), p("bbbbb", win), p("ccccc", win.replace("Pistons", "Bulls"))], nba), "bbbbb");
+  assert.equal(pickThread([p("bbbbb", win, 3, { num_comments: 2 }), p("ddddd", win, 3.1, { num_comments: 900 })], nba), "ddddd"); // posted twice
+  assert.equal(pickThread([p("bbbbb", win, -20), p("eeeee", win, 30)], nba), ""); // another day's meeting
+  assert.equal(pickThread([p("fffff", "PGT: NO at DET")], nba), "fffff");
+  const cfb = g("cfb", T("Ohio State Buckeyes", "Ohio State", "OSU"), T("Michigan Wolverines", "Michigan", "MICH"));
+  assert.equal(pickThread([p("ggggg", "[Postgame Thread] Western Michigan Defeats Ohio State 31-10"), p("hhhhh", "[Postgame Thread] Michigan State Defeats Ohio State 31-10")], cfb), "");
+  assert.equal(pickThread([p("iiiii", "[Postgame Thread] #2 Ohio State Defeats Michigan 31-10")], cfb), "iiiii");
+  const cbb = g("cbb", T("UConn Huskies", "UConn", "CONN"), T("Butler Bulldogs", "Butler", "BUT"));
+  assert.equal(pickThread([p("jjjjj", "[Post Game Thread] UConn (W) defeats Butler, 88-40")], cbb), ""); // the women's game
+  const epl = g("epl", T("Manchester United", "Man United", "MUN"), T("Brighton & Hove Albion", "Brighton", "BHA"));
+  assert.equal(pickThread([p("kkkkk", "Post Match Thread: Brighton & Hove Albion 1-2 Manchester United | English Premier League")], epl), "kkkkk");
+  const nhl = g("nhl", T("Colorado Avalanche", "Avalanche", "COL"), T("St. Louis Blues", "Blues", "STL"));
+  assert.equal(pickThread([p("lllll", "Post Game Thread: Colorado Avalanche @ St. Louis Blues")], nhl), "lllll");
+  assert.match(threadFor(nba).url, /reddit\.com\/r\/nba\/search/);
+  assert.equal(threadFor({ ...nba, state: "in" }), null);
 });
