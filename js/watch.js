@@ -26,13 +26,13 @@ const APPS = [
   [/espn\s*(\+|plus|select|unlimited|unlmtd)|secn\s?\+|sec network\s?\+|accnx|acc network extra/i, espn, "ESPN", 0],
   [/peacock/i, PEACOCK, "Peacock", 0], [/paramount/i, PARAMOUNT, "Paramount+", 0], [/prime video|amazon/i, PRIME, "Prime Video", 0],
   [/apple\s*tv/i, apple, "Apple TV", 0], [/^(hbo )?max$/i, MAX, "HBO Max", 0], [/netflix/i, "https://www.netflix.com/browse", "Netflix", 0], [/fox one/i, FOX, "FOX One", 0],
-  [/hulu/i, "https://www.hulu.com/hub/sports", "Hulu", 0], [/willow/i, "https://www.willow.tv/", "Willow", 0], [/f1\s*tv/i, "https://f1tv.formula1.com/", "F1 TV", 0],
+  [/^youtube$/i, "https://www.youtube.com/", "YouTube", 0], [/hulu/i, "https://www.hulu.com/hub/sports", "Hulu", 0], [/willow/i, "https://www.willow.tv/", "Willow", 0], [/f1\s*tv/i, "https://f1tv.formula1.com/", "F1 TV", 0],
   [/nfl\+/i, "https://www.nfl.com/plus/", "NFL+", 2], [/league pass/i, "https://www.nba.com/watch/featured", "NBA League Pass", 2], [/^[\w ]+\.tv$/i, "https://www.mlb.com/live-stream-games", "MLB.TV", 2],
 ];
 // TV channels, with the network's own app where it has one.
 const CHANNELS = [
   [/^(abc|espn|espn2|espnu|espnews|secn|sec network|accn|acc network)$/i, espn, "ESPN"],
-  [/^(nbc|tele|telemundo)$/i, PEACOCK, "Peacock"], [/^cbs$/i, PARAMOUNT, "Paramount+"], [/^(fox|fs1|fs2|btn|big ten network)$/i, FOX, "FOX One"], [/^(tnt|tbs|trutv)$/i, MAX, "HBO Max"], [/^nba ?tv$/i, "https://www.nba.com/watch/nba-tv", "the NBA app"],
+  [/^(nbc|nbcsn|tele|telemundo)$/i, PEACOCK, "Peacock"], [/^cbs$/i, PARAMOUNT, "Paramount+"], [/^(fox|fs1|fs2|btn|big ten network)$/i, FOX, "FOX One"], [/^(tnt|tbs|trutv)$/i, MAX, "HBO Max"], [/^nba ?tv$/i, "https://www.nba.com/watch/nba-tv", "the NBA app"],
   [/^(the )?cw$/i, "https://www.cwtv.com/", "the CW app"],
   [/^(usa|usa net(work)?|cnbc|nfl net(work)?|nhl net(work)?|golf( channel| chnl)?|cbssn|ion|univision|tudn)$/i],
 ];
