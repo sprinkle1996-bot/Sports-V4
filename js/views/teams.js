@@ -153,6 +153,7 @@ export function settingsPage(_, ctx) {
     title: "Settings", every: () => 0, async load() {},
     act(name, v) {
       if (name === "theme") save({ theme: v });
+      else if (name === "tv") save({ tv: v });
       else if (name === "sw") save({ [v]: !prefs[v] });
       else if (name === "lg-on") save({ leagues: prefs.leagues.map((l) => (l.key === v ? { ...l, on: !l.on } : l)) });
       else if (name === "lg-up" || name === "lg-dn") { const l = [...prefs.leagues], i = l.findIndex((x) => x.key === v), j = i + (name === "lg-up" ? -1 : 1); if (l[j]) [l[i], l[j]] = [l[j], l[i]]; save({ leagues: l }); }
@@ -163,6 +164,7 @@ export function settingsPage(_, ctx) {
     render: () => html`<div class="stack">
       <section class="panel"><h2>Appearance</h2>${tabs([["night", "Dark"], ["day", "Light"], ["auto", "Match phone"]], prefs.theme, "theme", "Appearance")}</section>
       <section class="panel"><h2>Scores</h2>${sw("hideScores", "Hide scores", "For watching later. Open a game to uncover its score.")}${sw("showLine", "Show the betting line", "Point spread and total before a game, as plain numbers.")}</section>
+      <section class="panel"><h2>Where to watch</h2><p class="soft">Streaming services always open their own app. This is for games on a TV channel such as NBC or TNT.</p>${tabs([["yttv", "YouTube TV"], ["own", "The network's app"]], prefs.tv, "tv", "Where TV channels open")}</section>
       <section class="panel"><h2>Leagues</h2><p class="soft">Turn off what you don't follow. The order here is the order of the tabs. You can also hold a tab and drag it.</p>
         <ul class="lgs">${prefs.leagues.map((l, i) => html`<li data-key="lg-${l.key}"><label><input type="checkbox" role="switch" data-act="lg-on" data-v="${l.key}" ${l.on ? "checked" : ""}><span>${byKey[l.key].name}</span></label><button type="button" class="ib" data-act="lg-up" data-v="${l.key}" aria-label="Move ${byKey[l.key].name} up" ${i ? "" : "disabled"}>${icon.up}</button><button type="button" class="ib" data-act="lg-dn" data-v="${l.key}" aria-label="Move ${byKey[l.key].name} down" ${i < prefs.leagues.length - 1 ? "" : "disabled"}>${icon.down}</button></li>`)}</ul><button type="button" class="more reset" data-act="lg-reset">Reset tab order</button></section>
       <section class="panel"><h2>No ads</h2><p class="soft">This page is only allowed to run its own code, so ad scripts and ad frames can't load. Betting promos and sponsored stories are left out of the news, and sponsors' names are taken off bowls, races and tournaments. Your settings stay on this device.</p></section></div>`,

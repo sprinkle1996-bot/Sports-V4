@@ -2,7 +2,7 @@
 import { LEAGUES, byKey, byPath } from "./leagues.js";
 
 const KEY = "sportsV4";
-const defaults = () => ({ look: 5, theme: "night", hideScores: false, showLine: true, follows: [], leagues: LEAGUES.map((l) => ({ key: l.key, on: l.on })) });
+const defaults = () => ({ look: 5, theme: "night", hideScores: false, showLine: true, tv: "yttv", follows: [], leagues: LEAGUES.map((l) => ({ key: l.key, on: l.on })) });
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 

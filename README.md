@@ -28,6 +28,11 @@ apps share that address. V3 itself isn't touched.
   league tab can narrow to Live, Final or, for college, the Top 25. Swipe the day
   row, or tap the calendar for any date. The day turns over at 4 a.m., so West
   Coast games stay up past midnight.
+- **Where to watch**: a block across the top of every live or upcoming score names
+  the service and opens it. ESPN links open the exact game; the others open the
+  service, since they publish no address per game that the app could look up. TV
+  channels open in YouTube TV, or in the network's own app (Settings). `js/watch.js`
+  holds the list.
 - **Live field**, on every game page. Drag the slider, or press play, to run the
   game back. The left-hand team always attacks to the right.
 

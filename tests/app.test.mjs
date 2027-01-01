@@ -9,7 +9,7 @@ import { byKey, LEAGUES } from "../js/leagues.js";
 import { circuit } from "../js/draw.js";
 import { matchClips } from "../js/views/recap.js";
 import { mlbClips, mlbGame, pickVideo, wantsLink, officialLink } from "../js/highlights.js";
-import { watchLink } from "../js/watch.js";
+import { watchLink, bestStation } from "../js/watch.js";
 
 const root = new URL("../", import.meta.url);
 const file = (p) => readFileSync(new URL(p, root), "utf8");
@@ -149,4 +149,18 @@ test("dragging a league tab keeps hidden leagues and loses none", async () => {
   const r = reorder(l, ["d", "a", "c"]);
   assert.deepEqual(r.map((x) => x.key), ["d", "a", "c", "b"]);
   assert.equal(r.find((x) => x.key === "b").on, false);
+});
+
+test("each score points at the service that has the game", () => {
+  const g = { lg: "nfl", id: "401873156", tv: [] }, best = (tv, own, o = {}) => bestStation({ ...g, ...o, tv }, own);
+  assert.equal(best([]), null);
+  assert.equal(best(["Prime Video"]).name, "Prime Video");
+  assert.equal(best(["ESPN Unlmtd"]).url, "https://www.espn.com/nfl/game/_/gameId/401873156"); // the exact game
+  assert.equal(best(["ESPN+"], false, { lg: "epl" }).url, "https://www.espn.com/soccer/match/_/gameId/401873156");
+  assert.deepEqual([best(["NBC"]).via, best(["NBC"], true).via], ["YouTube TV", "Peacock"]);
+  assert.match(best(["ABC", "ESPN"], true).url, /espn\.com\/nfl\/game/);
+  assert.equal(best(["MLB.TV", "Apple TV"]).name, "Apple TV"); // season packages come last
+  assert.equal(best(["NESN", "NBA League Pass"]).name, "NBA League Pass");
+  assert.equal(best(["NESN"]).url, "");
+  assert.equal(best(["USA Net"], true).via, "YouTube TV"); // no app of its own listed
 });

@@ -2,7 +2,8 @@
 import { html, raw, clockTime, sportsToday, ymd, relDay, monthDay, weekday, teamInk, washes } from "./util.js";
 import { small, darkLogo } from "./api.js";
 import { byKey } from "./leagues.js";
-import { isFollowed, isHidden } from "./store.js";
+import { isFollowed, isHidden, prefs } from "./store.js";
+import { bestStation } from "./watch.js";
 
 export const night = () => document.documentElement.dataset.look === "night";
 export const SURFACE = { day: "ffffff", night: "20242e" };
@@ -14,6 +15,7 @@ export const icon = {
   board: I('<rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="M12 5v14M7.5 10.2v3.6M16.5 10.2v3.6"/>'),
   tables: I('<path d="M4 19.5V14M9.3 19.5V9M14.7 19.5v-7.5M20 19.5V4.5"/>'),
   news: I('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5"/>'),
+  tv: I('<rect x="3.5" y="5" width="17" height="11.5" rx="2.5"/><path d="M8.5 20h7"/>'),
   teams: I('<path d="M12 3.2l7.5 2.6v5.7c0 4.5-3.1 7.7-7.5 9.3-4.4-1.6-7.5-4.8-7.5-9.3V5.8z"/>'),
   search: I('<circle cx="10.7" cy="10.7" r="6.2"/><path d="M15.3 15.3 20 20"/>'),
   gear: I('<path d="M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9"/><circle cx="15.5" cy="7.5" r="2.3"/><circle cx="8.5" cy="16.5" r="2.3"/>'),
@@ -80,6 +82,14 @@ export function mini(g) {
 const crest = (g, t, w, on) => html`<span class="crest">${logo(t, { w, on })}<span class="nm">${t.rank ? html`<span class="rank">${t.rank}</span>` : ""}${t.name}</span></span>`;
 const label = (g, st) => { const [a, b] = ordered(g), show = g.state !== "pre" && !g.off && !isHidden(g); return `${a.full}${show ? ` ${a.score}` : ""}, ${b.full}${show ? ` ${b.score}` : ""}, ${st.main} ${st.sub}`; };
 
+// Where it's on. Tapping opens that service; the rest of the score opens the game.
+export function watchBar(g, tv = g.tv) {
+  const s = bestStation(g, prefs.tv === "own", tv); if (!s) return "";
+  const text = html`<span><span class="w-via">${!s.url ? "On" : s.via ? "Watch" : "Watch on"}</span> <b>${s.name}</b>${s.via ? html` <span class="w-via">on ${s.via}</span>` : ""}</span>`;
+  return s.url ? html`<a class="watch" data-key="watch" href="${s.url}" target="_blank" rel="noopener noreferrer" aria-label="${s.via ? `Watch ${s.name} on ${s.via}` : `Watch on ${s.name}`}">${icon.play}${text}${icon.out}</a>`
+    : html`<span class="watch flat" data-key="watch">${icon.tv}${text}</span>`;
+}
+
 // One game. `card` is the version painted in both teams' colours, for games that matter now.
 export function gameRow(g, { day = "", league = false, href, card = false, dark = card } = {}) {
   const hidden = isHidden(g), st = statusOf(g, day), live = g.state === "in", scored = g.state !== "pre" && !g.off, [a, b] = ordered(g);
@@ -91,19 +101,19 @@ export function gameRow(g, { day = "", league = false, href, card = false, dark 
   const tag = league ? byKey[g.lg].label : "";
   const [wa, wb] = card ? washOf(g) : [];
   return html`
-    <a class="g ${live ? "live" : g.state} ${card ? "card-g" : ""} ${long ? "long" : ""}" ${card ? raw('data-look="night"') : ""} style="${card ? `--wa:${wa};--wb:${wb}` : ""}" data-key="${g.lg}-${g.id}" href="${href || `#~game/${g.lg}/${g.id}`}" aria-label="${label(g, st)}">
+    <div class="g ${live ? "live" : g.state} ${card ? "card-g" : ""} ${long ? "long" : ""}" ${card ? raw('data-look="night"') : ""} style="${card ? `--wa:${wa};--wb:${wb}` : ""}" data-key="${g.lg}-${g.id}">
+      <a class="g-go" data-key="go" href="${href || `#~game/${g.lg}/${g.id}`}" aria-label="${label(g, st)}"></a>${g.state !== "post" && !g.off ? watchBar(g) : ""}
       ${crest(g, a, w, on)}<span class="side">${num(a, b)}${ball(a)}</span>
       <span class="mid">
         ${tag ? html`<span class="tag">${tag}</span>` : ""}
         <span class="when">${live && !g.off ? html`<span class="pulse"></span>` : ""}${st.main}</span>
         ${sit || st.sub ? html`<span class="sub">${[st.sub, sit].filter(Boolean).join(", ")}</span>` : ""}
         ${live && !hidden ? mini(g) : ""}
-        ${g.state === "pre" && g.tv.length ? html`<span class="sub">${g.tv[0]}</span>` : ""}
         ${g.tight && !hidden ? html`<span class="tight">Close one</span>` : ""}
       </span>
       <span class="side">${ball(b)}${num(b, a)}</span>${crest(g, b, w, on)}
       ${last ? html`<span class="g-line">${last}</span>` : !live && g.note && !(hidden && g.sport === "cricket") ? html`<span class="g-line">${g.note}</span>` : ""}
-    </a>`;
+    </div>`;
 }
 
 export function fieldRow(f, { day = "", rows = 5, league = false } = {}) {
@@ -113,12 +123,13 @@ export function fieldRow(f, { day = "", rows = 5, league = false } = {}) {
   const list = [...top.slice(0, rows), ...mine.filter((m) => top.indexOf(m) >= rows)];
   const hidden = isHidden(f), live = today?.state === "in";
   return html`
-    <a class="g field ${live ? "live" : ""}" data-key="${f.lg}-${f.id}" href="#~event/${f.lg}/${f.id}">
+    <div class="g field ${live ? "live" : ""}" data-key="${f.lg}-${f.id}">
+      <a class="g-go" data-key="go" href="#~event/${f.lg}/${f.id}" aria-label="${f.name}"></a>${today && today.state !== "post" ? watchBar(f, today.tv) : ""}
       <span class="f-head"><span class="f-name">${f.name}${league ? html`<span class="tag">${byKey[f.lg].label}</span>` : ""}</span>
         <span class="when">${live ? html`<span class="pulse"></span>` : ""}${racing ? `${today?.name || ""}${today?.state === "pre" ? `, ${clockTime(today.date)}` : ""}` : today?.detail}</span></span>
       ${hidden ? html`<span class="g-line">Results hidden</span>` : today?.state === "pre" || !list.length ? html`<span class="g-line">${dates(f)}</span>`
         : html`<span class="f-rows">${list.map((r) => html`<span class="f-row ${isFollowed(f.lg, r.id) ? "is-mine" : ""}"><span class="pos">${r.pos}</span>${r.flag ? html`<img class="flag" src="${r.flag}" alt="" loading="lazy">` : ""}<span class="f-who">${r.name}</span>${r.thru ? html`<span class="soft">${r.thru === "F" ? "Done" : `Thru ${r.thru}`}</span>` : ""}${racing ? "" : html`<span class="f-sc" data-flip>${r.score}</span>`}</span>`)}</span>`}
-    </a>`;
+    </div>`;
 }
 export const dates = (f) => { const a = monthDay(f.date), b = monthDay(f.end || f.date); return a === b ? a : `${a} to ${b}`; };
 

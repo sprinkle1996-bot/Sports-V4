@@ -4,7 +4,7 @@ import { summary, toGame, small } from "../api.js";
 import { byKey } from "../leagues.js";
 import { prefs, isHidden, reveal } from "../store.js";
 import { cleanStory } from "../clean.js";
-import { logo as anyLogo, statusOf, ordered, washOf, tabs, ink as anyInk, loading, failed, face, startLabel, offsite } from "../parts.js";
+import { logo as anyLogo, statusOf, ordered, washOf, tabs, ink as anyInk, loading, failed, face, startLabel, offsite, watchBar } from "../parts.js";
 import { extras, wantsLink, officialLink, findVideo } from "../highlights.js";
 import { winProb, shotChart } from "../draw.js";
 import { liveField } from "./live.js";
@@ -32,6 +32,7 @@ function hero(m) {
   const team = (t) => html`<a class="h-team" href="#~team/${g.lg}/${t.id}">${logo(t, { w: 76 })}<b>${t.rank ? html`<span class="rank">${t.rank}</span>` : ""}${t.name}</b><span class="soft">${t.record}</span></a>`;
   const num = (t, o) => html`<span class="h-num ${g.state === "post" && !hidden && !t.win && o.win ? "lost" : ""}"><span data-flip>${hidden ? "–" : t.score}</span>${live && !hidden && g.sit?.poss === t.id ? html`<i class="poss" title="Has the ball"></i>` : ""}</span>`;
   return html`<div class="hero-g ${long ? "long" : ""}" data-key="hero">
+    ${g.state !== "post" && !g.off ? watchBar(g) : ""}
     ${g.note && g.sport !== "cricket" ? html`<p class="h-note">${g.note}</p>` : ""}
     <div class="h-row">${team(a)}
       <div class="h-mid">${scored ? html`<div class="h-score">${num(a, b)}${num(b, a)}</div>` : ""}
@@ -108,7 +109,7 @@ function scoring(m) {
 function preview(m) {
   const { g, d } = m, pc = d.pickcenter?.[0], w = d.gameInfo?.weather, v = d.gameInfo?.venue;
   const facts = [];
-  if (g.tv.length) facts.push(["Watch", g.tv.map((n, i) => { const u = watchLink(n); return html`${i ? ", " : ""}${u ? html`<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}`; })]);
+  if (g.tv.length) facts.push(["Watch", g.tv.map((n, i) => { const u = watchLink(n, g, prefs.tv === "own"); return html`${i ? ", " : ""}${u ? html`<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>` : n}`; })]);
   if (v?.fullName) facts.push(["Where", [v.fullName, v.address?.city, v.address?.state].filter(Boolean).join(", ")]);
   if (g.state === "pre" && w && (w.temperature || w.displayValue)) facts.push(["Weather", [w.temperature ? `${w.temperature}°` : "", w.displayValue || ""].filter(Boolean).join(", ")]);
   if (g.state === "pre" && prefs.showLine && pc) {
