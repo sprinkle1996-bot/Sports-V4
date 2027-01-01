@@ -157,7 +157,7 @@ export const dates = (f) => { const a = monthDay(f.date), b = monthDay(f.end || 
 
 export const panel = (title, body, { key, note = "", href = "", act = "", cls = "" } = {}) => html`
   <section class="panel ${cls}" data-key="${key || title}">
-    <h2 class="p-head">${href ? html`<a href="${href}">${title}${icon.next}</a>` : act ? html`<button type="button" data-act="league" data-v="${act}">${title}${icon.next}</button>` : title}${note ? html`<span class="soft">${note}</span>` : ""}</h2>
+    ${title ? html`<h2 class="p-head">${href ? html`<a href="${href}">${title}${icon.next}</a>` : act ? html`<button type="button" data-act="league" data-v="${act}">${title}${icon.next}</button>` : title}${note ? html`<span class="soft">${note}</span>` : ""}</h2>` : ""}
     <div class="rows">${body}</div>
   </section>`;
 

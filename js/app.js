@@ -79,6 +79,9 @@ function centre() {
 }
 
 addEventListener("resize", () => { rail(); centred = ""; centre(); });
+// Opening a game beside the list narrows it without a window resize.
+let wide = 0;
+new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w !== wide) { wide = w; centred = ""; centre(); } }).observe(main);
 
 /* ---- loading and refreshing ---- */
 let baseAt = 0, detailAt = 0, baseBusy = false, detailBusy = false;

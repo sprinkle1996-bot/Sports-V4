@@ -3,7 +3,7 @@ import { html, sportsToday, addDays, fromYmd, weekday, clockTime, relDay, dayLon
 import { board as fetchBoard } from "../api.js";
 import { byKey } from "../leagues.js";
 import { activeLeagues, isFollowed, prefs, cachedBoard, cacheBoard, learnColor, save } from "../store.js";
-import { gameRow, fieldRow, panel, empty, loading, icon, topBar, tabs, noTeams } from "../parts.js";
+import { gameRow, fieldRow, panel, empty, loading, icon, topBar, noTeams } from "../parts.js";
 import { sel, current, leagueBar } from "../leaguebar.js";
 import { loadTeams, followed, unfollow } from "./teams.js";
 
@@ -97,15 +97,15 @@ export const boardView = {
     if (pick === "yours") {
       const list = sortGames(all.filter(mine)), hot = list.filter(isCard), calm = list.filter((g) => !isCard(g));
       if (hot.length) body.push(html`<div class="wide" data-key="hot">${cards(hot)}</div>`);
-      if (calm.length) body.push(panel(/day$|^Tomorrow$/.test(relDay(day, today)) ? relDay(day, today) : dayLong(fromYmd(day)), calm.map((g) => row(g, { league: true })), { key: "yours", cls: "wide flow" }));
+      if (calm.length) body.push(panel(/day$|^Tomorrow$/.test(relDay(day, today)) ? relDay(day, today) : dayLong(fromYmd(day)), calm.map((g) => row(g, { league: true })), { key: "yours", cls: "games wide flow" }));
       else if (!hot.length && prefs.follows.length && !waiting) body.push(html`<p class="soft none wide" data-key="none">None of your teams play ${day === today ? "today" : "on this day"}.</p>`);
     } else if (pick === "all" || pick === "live") {
       const pool = pick === "live" ? live : all, used = new Set(), take = (l) => { l.forEach((g) => used.add(g.lg + g.id)); return l; }, left = (l) => l.filter((g) => !used.has(g.lg + g.id));
       const yours = take(sortGames(pool.filter(mine))), hot = yours.filter(isCard), calm = yours.filter((g) => !isCard(g));
       if (hot.length) body.push(html`<div class="wide" data-key="hot">${cards(hot)}</div>`);
-      if (calm.length) body.push(panel("Your teams", calm.map((g) => row(g, { league: true })), { key: "yours" }));
+      if (calm.length) body.push(panel("Your teams", calm.map((g) => row(g, { league: true })), { key: "yours", cls: "games" }));
       const now = sortGames(left(live)), shelf = now.filter(isCard);
-      if (pick === "live") { if (now.length) body.push(html`<div class="wide" data-key="now">${cards(shelf)}</div>`, now.some((g) => g.field) ? panel("Under way", now.filter((g) => g.field).map((g) => row(g, { league: true })), { key: "way" }) : ""); }
+      if (pick === "live") { if (now.length) body.push(html`<div class="wide" data-key="now">${cards(shelf)}</div>`, now.some((g) => g.field) ? panel("Under way", now.filter((g) => g.field).map((g) => row(g, { league: true })), { key: "way", cls: "games" }) : ""); }
       else {
         // The closest games go on a shelf you can swipe; the rest stay in their league.
         const top = shelf.length > 2 ? take(shelf.slice(0, 10)) : [];
@@ -113,7 +113,7 @@ export const boardView = {
         for (const { l, games } of per) {
           const rest = sortGames(left(games)); if (!rest.length) continue;
           const cap = l.college ? 8 : 16, open = expanded.has(l.key) || rest.length <= cap + 2;
-          body.push(panel(l.name, html`${(open ? rest : sortGames([...rest].sort((a, b) => ORDER[a.state] - ORDER[b.state] || best(a) - best(b)).slice(0, cap))).map((g) => row(g))}${rest.length > cap + 2 ? html`<button type="button" class="more" data-key="more-${l.key}" data-act="more" data-v="${l.key}">${open ? "Show fewer" : `Show all ${rest.length} games`}</button>` : ""}`, { key: l.key, act: l.key }));
+          body.push(panel(l.name, html`${(open ? rest : sortGames([...rest].sort((a, b) => ORDER[a.state] - ORDER[b.state] || best(a) - best(b)).slice(0, cap))).map((g) => row(g))}${rest.length > cap + 2 ? html`<button type="button" class="more" data-key="more-${l.key}" data-act="more" data-v="${l.key}">${open ? "Show fewer" : `Show all ${rest.length} games`}</button>` : ""}`, { key: l.key, act: l.key, cls: "games" }));
         }
       }
     } else {
@@ -121,10 +121,10 @@ export const boardView = {
       const some = (k) => { const n = every.filter(is[k]).length; return n && n < every.length ? n : 0; };
       const opts = l.kind === "field" ? [] : [l.college && some("top") && ["top", "Top 25"], some("live") && ["live", `Live ${some("live")}`], some("final") && ["final", `Final ${some("final")}`]].filter(Boolean);
       if (!opts.some(([k]) => k === show)) show = "all";
-      if (opts.length) shows = tabs([["all", `All ${every.length}`], ...opts], show, "show", "Which games");
+      if (every.length) shows = html`<div class="chips" data-key="chips">${opts.length ? html`<div role="group" aria-label="Which games">${[["all", `All ${every.length}`], ...opts].map(([k, t]) => html`<button type="button" data-key="s-${k}" data-act="show" data-v="${k}" aria-pressed="${k === show ? "true" : "false"}">${t}</button>`)}</div>` : html`<h2>${l.name}</h2>`}<a href="#/tables/${pick}">${l.kind === "field" ? "Season standings" : "Standings"}${icon.next}</a></div>`;
       const list = sortGames(every.filter(is[show])), hot = list.filter((g) => isCard(g) && mine(g)), rest = [...list.filter((g) => mine(g) && !isCard(g)), ...list.filter((g) => !mine(g))];
       if (hot.length) body.push(html`<div class="wide" data-key="hot">${cards(hot)}</div>`);
-      if (rest.length) body.push(panel(l.name, rest.map((g) => row(g, { rows: 12 })), { key: pick, href: `#/tables/${pick}`, cls: "wide flow" }));
+      if (rest.length) body.push(panel("", rest.map((g) => row(g, { rows: 12 })), { key: pick, cls: "games wide flow" }));
     }
     let view = body;
     if (pick === "yours" && !prefs.follows.length) view = noTeams("Follow a team and its games show up here, with its next one when it's off.");
@@ -142,7 +142,7 @@ export const boardView = {
       </div>`}${shows}${homeHint()}
       ${bad.length && bad.length < scope.length ? html`<p class="stale" data-key="stale">${bad.map((b) => b.l.label).join(", ")} didn't refresh. Trying again shortly.</p>` : ""}
       ${!prefs.follows.length && pick === "all" ? html`<a class="hint" data-key="hint" href="#~search"><span><b>Pick your teams</b>Their games go to the top, and the app takes their color.</span>${icon.next}</a>` : ""}
-      <div class="board" data-key="body">${view}</div>
+      <div class="board" data-key="b-${pick}-${day}">${view}</div>
       ${pick === "yours" && prefs.follows.length ? followed(shown) : ""}
       ${updated ? html`<p class="foot" data-key="foot">Updated ${clockTime(updated)}</p>` : ""}`;
   },

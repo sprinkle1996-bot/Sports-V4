@@ -6,7 +6,9 @@ V4 is a new app, not an edit of [V3](https://github.com/sprinkle1996-bot/Sports-
 It uses the same public data (ESPN, plus the existing news Worker) and nothing
 else from it. Apple Sports is the reference for the look: scores you can read at
 a glance on the teams' own colors. The app has no color of its own. It takes
-your first team's, or the league's when you pick one.
+your first team's, or the league's when you pick one, as a glow at the top of a
+dark or light page. Every game is its own tile, and a live one is lit from each
+side by the team on that side.
 
 ## Put it on your phone
 
